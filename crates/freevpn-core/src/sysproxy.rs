@@ -91,18 +91,17 @@ mod imp {
             }
         }
         if needs_admin {
-            let script = cmds
-                .iter()
-                .map(|c| {
-                    let quoted: Vec<String> = c.iter().map(|a| shell_quote(a)).collect();
-                    format!("/usr/sbin/networksetup {}", quoted.join(" "))
-                })
-                .collect::<Vec<_>>()
-                .join("; ");
-            let apple = format!(
-                "do shell script \"{}\" with prompt \"Ondu wants to change your proxy settings.\" with administrator privileges",
-                script.replace('\\', "\\\\").replace('"', "\\\"")
-            );
+            // Already allowed (see `sudoers_rule`): no prompt.
+            if cmds.iter().all(|c| {
+                let mut args = vec!["-n", NETWORKSETUP];
+                args.extend(c.iter().map(String::as_str));
+                run("/usr/bin/sudo", &args).is_ok()
+            }) {
+                return Ok(());
+            }
+            // First time: one password prompt that both makes this change and installs a narrow
+            // rule so later connects and disconnects never ask again.
+            let apple = admin_applescript(&cmds);
             run("osascript", &["-e", &apple])?;
             return Ok(());
         }
@@ -130,6 +129,80 @@ mod imp {
 
     fn shell_quote(s: &str) -> String {
         format!("'{}'", s.replace('\'', "'\\''"))
+    }
+
+
+    /// The shell script run once with admin rights: install the sudoers rule (validated by
+    /// visudo first), then make the requested proxy changes.
+    fn admin_script(cmds: &[Vec<String>]) -> String {
+        let mut script = String::new();
+        if let Some(rule) = sudoers_rule() {
+            script.push_str(&format!(
+                "{{ T=$(/usr/bin/mktemp) && /usr/bin/printf '%s\\n' {} > \"$T\" && /usr/sbin/visudo -cf \"$T\" >/dev/null \
+                 && /usr/sbin/chown root:wheel \"$T\" && /bin/chmod 440 \"$T\" && /bin/mv \"$T\" {SUDOERS_FILE}; }} ; ",
+                rule.iter().map(|l| shell_quote(l)).collect::<Vec<_>>().join(" ")
+            ));
+        }
+        script.push_str(
+            &cmds
+                .iter()
+                .map(|c| {
+                    let quoted: Vec<String> = c.iter().map(|a| shell_quote(a)).collect();
+                    format!("{NETWORKSETUP} {}", quoted.join(" "))
+                })
+                .collect::<Vec<_>>()
+                .join("; "),
+        );
+        script
+    }
+
+    fn admin_applescript(cmds: &[Vec<String>]) -> String {
+        format!(
+            "do shell script \"{}\" with prompt \"Ondu needs your password once to switch your proxy settings. After this, connecting and disconnecting won't ask again.\" with administrator privileges",
+            admin_script(cmds).replace('\\', "\\\\").replace('"', "\\\"")
+        )
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn admin_script_is_valid_shell_and_applescript() {
+            let cmds = vec![
+                vec!["-setsocksfirewallproxy".into(), "Wi-Fi".into(), "127.0.0.1".into(), "9150".into()],
+                vec!["-setsocksfirewallproxystate".into(), "Bob's \"USB\" LAN".into(), "on".into()],
+            ];
+            let sh = admin_script(&cmds);
+            assert!(sh.contains("visudo -cf"));
+            let ok = std::process::Command::new("/bin/sh").args(["-n", "-c", &sh]).status().unwrap();
+            assert!(ok.success(), "shell syntax: {sh}");
+            let out = std::env::temp_dir().join("ondu-test.scpt");
+            let ok = std::process::Command::new("/usr/bin/osacompile")
+                .args(["-e", &admin_applescript(&cmds), "-o"])
+                .arg(&out)
+                .status()
+                .unwrap();
+            assert!(ok.success(), "AppleScript did not compile");
+        }
+    }
+
+    const NETWORKSETUP: &str = "/usr/sbin/networksetup";
+    const SUDOERS_FILE: &str = "/etc/sudoers.d/ondu";
+
+    /// A sudoers rule letting only the current user run only the two SOCKS-proxy commands
+    /// without a password. Nothing else is granted.
+    fn sudoers_rule() -> Option<[String; 2]> {
+        let user = std::env::var("USER").ok()?;
+        if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
+            return None;
+        }
+        Some([
+            "# Ondu: switch the macOS SOCKS proxy without asking for a password each time.".to_string(),
+            format!(
+                "{user} ALL=(root) NOPASSWD: {NETWORKSETUP} -setsocksfirewallproxy *, {NETWORKSETUP} -setsocksfirewallproxystate *"
+            ),
+        ])
     }
 }
 

@@ -1,16 +1,18 @@
+#[cfg(desktop)]
+mod desktop;
 mod settings;
 
 use freevpn_core::{Engine, EngineConfig, Status, TrafficStats};
 use serde::Serialize;
-use settings::Settings;
+pub(crate) use settings::Settings;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-struct AppState {
-    engine: Arc<Engine>,
-    settings: Mutex<Settings>,
+pub(crate) struct AppState {
+    pub(crate) engine: Arc<Engine>,
+    pub(crate) settings: Mutex<Settings>,
     settings_path: PathBuf,
     data_dir: PathBuf,
     /// Whether we changed the OS proxy and must restore it.
@@ -28,7 +30,23 @@ struct Snapshot {
     full_tunnel: bool,
     /// Desktop: whether we currently have the OS proxy pointed at our port.
     system_proxy_active: bool,
+    /// App version, e.g. "0.2.0".
+    version: String,
+    /// Desktop: an update the background check found, if any.
+    update: Option<UpdateInfo>,
 }
+
+#[cfg(desktop)]
+use desktop::UpdateInfo;
+#[cfg(not(desktop))]
+#[derive(Clone, Serialize)]
+pub struct UpdateInfo {
+    version: String,
+}
+
+/// Passed by the login item so Ondu starts in the menu bar without a window.
+#[cfg(desktop)]
+const HIDDEN_ARG: &str = "--hidden";
 
 const FULL_TUNNEL: bool = cfg!(target_os = "android");
 const TUN_MTU: u16 = 1500;
@@ -69,8 +87,14 @@ fn bundled_lyrebird() -> Option<PathBuf> {
 }
 
 #[tauri::command]
-fn snapshot(state: State<'_, AppState>) -> Snapshot {
+fn snapshot(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
+    #[cfg(desktop)]
+    let update = app.state::<desktop::Desktop>().available.lock().unwrap().clone();
+    #[cfg(not(desktop))]
+    let update = None;
     Snapshot {
+        version: app.package_info().version.to_string(),
+        update,
         status: state.engine.status(),
         stats: state.engine.stats(),
         settings: state.settings.lock().unwrap().clone(),
@@ -81,20 +105,60 @@ fn snapshot(state: State<'_, AppState>) -> Snapshot {
 }
 
 #[tauri::command]
-fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+    persist_settings(&app, &state, settings)
+}
+
+/// Save settings, apply them to the engine and (on desktop) to the OS.
+pub(crate) fn persist_settings(app: &AppHandle, state: &AppState, settings: Settings) -> Result<(), String> {
+    let old = state.settings.lock().unwrap().clone();
+    #[cfg(desktop)]
+    desktop::apply_settings(app, &old, &settings)?;
+    #[cfg(not(desktop))]
+    let _ = (app, &old);
     settings.save(&state.settings_path).map_err(|e| e.to_string())?;
-    state.engine.set_config(engine_config(&state, &settings));
+    state.engine.set_config(engine_config(state, &settings));
     *state.settings.lock().unwrap() = settings;
     Ok(())
 }
 
+/// Desktop: check the update feed now.
 #[tauri::command]
-async fn connect(app: AppHandle, state: State<'_, AppState>) -> Result<Option<String>, String> {
+async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    #[cfg(desktop)]
+    return desktop::check_for_update(&app).await;
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        Ok(None)
+    }
+}
+
+/// Desktop: download, verify and install the update, then restart.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    return desktop::install_update(&app).await;
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        Err("updates come from the app store on this platform".into())
+    }
+}
+
+#[tauri::command]
+async fn connect(app: AppHandle) -> Result<Option<String>, String> {
+    connect_now(&app).await
+}
+
+/// Connect with the saved settings (used by the app, the menu bar and connect-on-launch).
+pub(crate) async fn connect_now(app: &AppHandle) -> Result<Option<String>, String> {
+    let state = app.state::<AppState>();
     let settings = state.settings.lock().unwrap().clone();
     state.engine.set_config(engine_config(&state, &settings));
     state.engine.start().await.map_err(|e| e.to_string())?;
 
-    match after_connect(&app, &state, &settings).await {
+    match after_connect(app, &state, &settings).await {
         Ok(warning) => Ok(warning),
         Err(e) => {
             state.engine.stop().await;
@@ -147,7 +211,7 @@ async fn after_connect(_app: &AppHandle, state: &AppState, settings: &Settings) 
     Ok(None)
 }
 
-async fn shutdown(app: &AppHandle) {
+pub(crate) async fn shutdown(app: &AppHandle) {
     let state = app.state::<AppState>();
     #[cfg(target_os = "android")]
     {
@@ -189,53 +253,6 @@ async fn new_identity(state: State<'_, AppState>) -> Result<(), String> {
     state.engine.new_identity().await.map_err(|e| e.to_string())
 }
 
-#[cfg(desktop)]
-fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
-    use tauri::menu::{Menu, MenuItem};
-    use tauri::tray::TrayIconBuilder;
-
-    let show = MenuItem::with_id(app, "show", "Show Ondu", true, None::<&str>)?;
-    let toggle = MenuItem::with_id(app, "toggle", "Connect / Disconnect", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &toggle, &quit])?;
-
-    TrayIconBuilder::new()
-        .icon(app.default_window_icon().cloned().expect("app icon"))
-        .tooltip("Ondu")
-        .menu(&menu)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => {
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
-            }
-            "toggle" => {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let state = app.state::<AppState>();
-                    if matches!(state.engine.status(), Status::Disconnected | Status::Error { .. }) {
-                        if let Err(e) = connect(app.clone(), app.state::<AppState>()).await {
-                            tracing::warn!("connect failed: {e}");
-                        }
-                    } else {
-                        shutdown(&app).await;
-                    }
-                });
-            }
-            "quit" => {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    shutdown(&app).await;
-                    app.exit(0);
-                });
-            }
-            _ => {}
-        })
-        .build(app)?;
-    Ok(())
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _ = tracing_subscriber::fmt()
@@ -245,8 +262,24 @@ pub fn run() {
         )
         .try_init();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_vpn::init())
+        .plugin(tauri_plugin_notification::init());
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![HIDDEN_ARG]),
+        ))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        // Closing the window keeps Ondu running in the menu bar.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        });
+    builder
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join("settings.json");
             let data_dir = app.path().app_local_data_dir()?.join("tor");
@@ -260,6 +293,8 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 while rx.changed().await.is_ok() {
                     let status = rx.borrow_and_update().clone();
+                    #[cfg(desktop)]
+                    desktop::on_status(&handle, &status);
                     let _ = handle.emit("status", status);
                 }
             });
@@ -294,7 +329,42 @@ pub fn run() {
             app.manage(state);
 
             #[cfg(desktop)]
-            setup_tray(app)?;
+            {
+                desktop::setup(app)?;
+                // Keep the setting in step with reality (the user may have changed it in
+                // System Settings → Login Items).
+                let state = app.state::<AppState>();
+                let actual = desktop::launch_at_login_enabled(app.handle());
+                state.settings.lock().unwrap().launch_at_login = actual;
+                if settings.auto_update {
+                    desktop::spawn_update_checks(app.handle().clone());
+                }
+                // `--update`: install any available update and restart (for scripts and tests).
+                if std::env::args().any(|a| a == "--update") {
+                    let handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        match desktop::install_update(&handle).await {
+                            Ok(()) => {}
+                            Err(e) => eprintln!("update: {e}"),
+                        }
+                    });
+                }
+                // Started at login: stay in the menu bar. Otherwise show the window.
+                if !std::env::args().any(|a| a == HIDDEN_ARG) {
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                }
+            }
+            if settings.connect_on_launch {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = connect_now(&handle).await {
+                        tracing::warn!("connect on launch failed: {e}");
+                    }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -303,14 +373,25 @@ pub fn run() {
             connect,
             regions,
             disconnect,
-            new_identity
+            new_identity,
+            check_update,
+            install_update
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ondu")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => {
                 // Never leave the OS proxy pointing at a dead port.
                 tauri::async_runtime::block_on(shutdown(app));
             }
+            // macOS: clicking the Dock icon brings the hidden window back.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
+            _ => {}
         });
 }

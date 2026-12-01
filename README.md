@@ -30,8 +30,10 @@ ship it automatically (`scripts/fetch-lyrebird.sh` pulls it from the official To
 
 ## Exit locations (regions)
 
-Pick where your traffic appears to come from: **United States, United Kingdom, Singapore, UAE, Russia**, plus
-Germany, Netherlands and Switzerland, or **Fastest** (any country). In the app, tap **Check live availability**
+Pick where your traffic appears to come from, or **Fastest** (any country). Europe has most of Tor's
+exit capacity, so the app offers the **Netherlands, Germany, Sweden, Austria, France, Norway, Romania,
+Switzerland, Denmark, Luxembourg, Bulgaria, Italy, Finland, United Kingdom** and Russia, plus the
+**United States**, Singapore and the UAE. In the app, tap **Check live availability**
 while connected. It fetches the Tor Project's live relay list (Onionoo) *through Tor* and shows how many
 **stable** exit relays each country has. From a terminal:
 
@@ -148,3 +150,30 @@ Tagging `v*` runs `.github/workflows/release.yml`, which builds `.dmg`/`.app` (A
 
 GPL-3.0-or-later. Tor and Arti are trademarks/projects of The Tor Project, Inc. Ondu is not affiliated with or
 endorsed by The Tor Project.
+
+## Menu bar, notifications and settings (desktop)
+
+Closing the window keeps Ondu running in the menu bar. The shield icon fills in while you're
+protected; its menu connects and disconnects, changes exit location, gets a new identity, opens
+Settings and checks for updates. Settings cover open at login, connect on launch, Dock icon (macOS),
+notifications, system proxy, proxy port, bridge lines and automatic updates.
+
+**macOS password, once.** Recent macOS versions need admin rights to change proxy settings. The
+first time you connect, Ondu asks for your password once and installs `/etc/sudoers.d/ondu`, a rule
+that lets only your user run only `networksetup -setsocksfirewallproxy` and
+`-setsocksfirewallproxystate` without a password. After that, connecting and disconnecting never
+ask. To remove it: `sudo rm /etc/sudoers.d/ondu`.
+
+## Releases and auto-update (macOS)
+
+```bash
+scripts/release-macos.sh --publish
+```
+
+This builds the `.dmg` plus a signed update archive, writes `latest.json` and creates the GitHub release
+`macos-v<version>`. Installed copies check
+`https://github.com/xtuae/ondu/releases/latest/download/latest.json` every six hours and install an
+update only if its signature matches the public key in `tauri.conf.json`. The private key lives outside
+the repo (`~/.tauri/ondu-updater.key`, or set `ONDU_UPDATER_KEY`); keep a backup, because without it
+existing installs can't be updated. Bump `version` in `tauri.conf.json`, `Cargo.toml` and
+`package.json` before each release.

@@ -14,6 +14,16 @@ export interface Settings {
   proxyPort: number;
   systemProxy: boolean;
   exitCountry: string | null;
+  notifications: boolean;
+  launchAtLogin: boolean;
+  connectOnLaunch: boolean;
+  showInDock: boolean;
+  autoUpdate: boolean;
+}
+
+export interface UpdateInfo {
+  version: string;
+  notes?: string | null;
 }
 
 export interface Region {
@@ -40,6 +50,8 @@ export interface Snapshot {
   fullTunnel: boolean;
   /** Desktop: whether Ondu currently has the OS proxy pointed at itself. */
   systemProxyActive: boolean;
+  version: string;
+  update: UpdateInfo | null;
 }
 
 export const api = {
@@ -50,6 +62,9 @@ export const api = {
   disconnect: () => invoke<void>("disconnect"),
   newIdentity: () => invoke<void>("new_identity"),
   regions: () => invoke<Region[]>("regions"),
+  checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
+  installUpdate: () => invoke<void>("install_update"),
+  on: <T,>(event: string, cb: (payload: T) => void): Promise<UnlistenFn> => listen<T>(event, (e) => cb(e.payload)),
   onStatus: (cb: (s: Status) => void): Promise<UnlistenFn> => listen<Status>("status", (e) => cb(e.payload)),
   /** Android: the user turned the VPN off in system settings. */
   onVpnRevoked: async (cb: () => void) => {
@@ -79,15 +94,35 @@ export function formatBytes(n: number): string {
   return `${n.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
-/** Featured exit locations (two-letter codes as used by Tor's GeoIP). */
-export const EXITS: { code: string | null; name: string; flag: string }[] = [
-  { code: null, name: "Fastest", flag: "⚡" },
-  { code: "us", name: "United States", flag: "🇺🇸" },
-  { code: "gb", name: "United Kingdom", flag: "🇬🇧" },
-  { code: "sg", name: "Singapore", flag: "🇸🇬" },
-  { code: "ae", name: "UAE", flag: "🇦🇪" },
-  { code: "ru", name: "Russia", flag: "🇷🇺" },
-  { code: "de", name: "Germany", flag: "🇩🇪" },
-  { code: "nl", name: "Netherlands", flag: "🇳🇱" },
-  { code: "ch", name: "Switzerland", flag: "🇨🇭" },
+/** Exit locations offered in the app (two-letter codes as used by Tor's GeoIP), grouped by region.
+ *  Europe is ordered by how many stable Tor exits each country had on 1 Dec 2026. */
+export type Exit = { code: string | null; name: string; flag: string; region: string };
+export const EXITS: Exit[] = [
+  { code: null, name: "Fastest", flag: "⚡", region: "" },
+  { code: "nl", name: "Netherlands", flag: "🇳🇱", region: "Europe" },
+  { code: "de", name: "Germany", flag: "🇩🇪", region: "Europe" },
+  { code: "se", name: "Sweden", flag: "🇸🇪", region: "Europe" },
+  { code: "at", name: "Austria", flag: "🇦🇹", region: "Europe" },
+  { code: "fr", name: "France", flag: "🇫🇷", region: "Europe" },
+  { code: "no", name: "Norway", flag: "🇳🇴", region: "Europe" },
+  { code: "ro", name: "Romania", flag: "🇷🇴", region: "Europe" },
+  { code: "ch", name: "Switzerland", flag: "🇨🇭", region: "Europe" },
+  { code: "dk", name: "Denmark", flag: "🇩🇰", region: "Europe" },
+  { code: "lu", name: "Luxembourg", flag: "🇱🇺", region: "Europe" },
+  { code: "bg", name: "Bulgaria", flag: "🇧🇬", region: "Europe" },
+  { code: "it", name: "Italy", flag: "🇮🇹", region: "Europe" },
+  { code: "fi", name: "Finland", flag: "🇫🇮", region: "Europe" },
+  { code: "gb", name: "United Kingdom", flag: "🇬🇧", region: "Europe" },
+  { code: "ru", name: "Russia", flag: "🇷🇺", region: "Europe" },
+  { code: "us", name: "United States", flag: "🇺🇸", region: "Americas" },
+  { code: "sg", name: "Singapore", flag: "🇸🇬", region: "Asia & Middle East" },
+  { code: "ae", name: "UAE", flag: "🇦🇪", region: "Asia & Middle East" },
 ];
+
+/** EXITS split into region groups, in order. */
+export const EXIT_GROUPS: { region: string; exits: Exit[] }[] = EXITS.reduce((groups, x) => {
+  const g = groups.find((g) => g.region === x.region);
+  if (g) g.exits.push(x);
+  else groups.push({ region: x.region, exits: [x] });
+  return groups;
+}, [] as { region: string; exits: Exit[] }[]);

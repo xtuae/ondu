@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, EXITS, ROUTES, formatBytes, type Region, type Settings, type Stats, type Status } from "./lib/api";
+  import { api, EXIT_GROUPS, ROUTES, formatBytes, type Region, type Settings, type Stats, type Status, type UpdateInfo } from "./lib/api";
 
   let status = $state<Status>({ state: "disconnected" });
   let stats = $state<Stats>({ bytesUp: 0, bytesDown: 0, activeConnections: 0, totalConnections: 0 });
@@ -14,6 +14,10 @@
   let toast = $state<string | null>(null);
   let regions = $state<Record<string, Region>>({});
   let loadingRegions = $state(false);
+  let version = $state("");
+  let update = $state<UpdateInfo | null>(null);
+  let updating = $state<number | null>(null);
+  let checking = $state(false);
 
   const isDesktop = $derived(!fullTunnel);
   const connected = $derived(status.state === "connected");
@@ -55,13 +59,27 @@
       settings = snap.settings;
       fullTunnel = snap.fullTunnel;
       systemProxyActive = snap.systemProxyActive;
+      version = snap.version;
+      update = snap.update;
       bridgeText = snap.settings.route.bridgeLines.join("\n");
       unlisten = await api.onStatus((s) => (status = s));
+      // Menu bar → app.
+      await api.on("open-settings", () => (showSettings = true));
+      await api.on("open-update", () => (showSettings = false));
+      await api.on<UpdateInfo>("update-available", (u) => (update = u));
+      await api.on<number>("update-progress", (p) => (updating = p));
+      await api.on("settings-changed", async () => (settings = (await api.snapshot()).settings));
       unrevoke = await api.onVpnRevoked(() => api.disconnect());
     })();
 
     timer = setInterval(async () => {
-      if (status.state === "connected") stats = (await api.snapshot()).stats;
+      if (status.state === "connected") {
+        const snap = await api.snapshot();
+        stats = snap.stats;
+        systemProxyActive = snap.systemProxyActive;
+      } else if (systemProxyActive) {
+        systemProxyActive = false;
+      }
     }, 1000);
 
     return () => {
@@ -136,6 +154,40 @@
     }
   }
 
+  async function setFlag(key: "notifications" | "launchAtLogin" | "connectOnLaunch" | "showInDock" | "autoUpdate" | "systemProxy", value: boolean) {
+    if (!settings) return;
+    const before = settings[key];
+    settings[key] = value;
+    try {
+      await persist();
+    } catch (e) {
+      settings[key] = before;
+      flash(String(e));
+    }
+  }
+
+  async function checkNow() {
+    checking = true;
+    try {
+      update = await api.checkUpdate();
+      if (!update) flash(`Ondu ${version} is the latest version`);
+    } catch (e) {
+      flash(`Couldn't check for updates: ${e}`);
+    } finally {
+      checking = false;
+    }
+  }
+
+  async function installNow() {
+    updating = 0;
+    try {
+      await api.installUpdate(); // restarts the app on success
+    } catch (e) {
+      updating = null;
+      flash(`Update failed: ${e}`);
+    }
+  }
+
   function flash(msg: string) {
     toast = msg;
     setTimeout(() => (toast = null), 2500);
@@ -148,11 +200,22 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7L16 2Z" /><circle cx="16" cy="15" r="5" /></svg>
       <span>Ondu</span>
     </div>
-    <button class="icon" onclick={() => (showSettings = !showSettings)} aria-label="Settings" aria-expanded={showSettings}>
-      <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-2.5a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.3 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.3 2.5h4l.3-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6Z" /></svg>
+    <button class="icon" onclick={() => (showSettings = !showSettings)} aria-label={showSettings ? "Back" : "Settings"} aria-expanded={showSettings}>
+      {#if showSettings}<svg viewBox="0 0 24 24"><path d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12l6.6-6.6Z" /></svg>{:else}<svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-2.5a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.3 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.3 2.5h4l.3-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6Z" /></svg>{/if}
     </button>
   </header>
 
+  {#if update && isDesktop}
+    <section class="update" aria-live="polite">
+      <div>
+        <strong>Ondu {update.version} is available</strong>
+        <span>{updating !== null ? `Downloading… ${Math.round(updating * 100)}%` : `You have ${version}. Installing restarts Ondu.`}</span>
+      </div>
+      <button onclick={installNow} disabled={updating !== null}>{updating !== null ? "Installing…" : "Install"}</button>
+    </section>
+  {/if}
+
+  {#if !showSettings}
   <section class="hero">
     <button
       class="power"
@@ -181,8 +244,10 @@
   {#if settings}
     <section class="exits" aria-label="Exit location">
       <h2>Exit location</h2>
+      {#each EXIT_GROUPS as g (g.region)}
+      {#if g.region}<h3 class="region">{g.region}</h3>{/if}
       <div class="chips">
-        {#each EXITS as x (x.code ?? "any")}
+        {#each g.exits as x (x.code ?? "any")}
           {@const r = x.code ? regions[x.code] : undefined}
           <button
             class="chip"
@@ -198,6 +263,7 @@
           </button>
         {/each}
       </div>
+      {/each}
       {#if connected}
         <button class="link" onclick={checkRegions} disabled={loadingRegions}>
           {loadingRegions ? "Checking live Tor data…" : "Check live availability"}
@@ -224,27 +290,60 @@
     </section>
   {/if}
 
-  {#if showSettings && settings}
-    <section class="settings">
-      <h2>Settings</h2>
-      <label>
-        Bridge lines <small>(one per line; free from bridges.torproject.org or Telegram @GetBridgesBot)</small>
-        <textarea rows="4" bind:value={bridgeText} onchange={persist} placeholder="webtunnel [2001:db8::1]:443 FINGERPRINT url=https://example.com/path"></textarea>
-      </label>
+  {:else if settings}
+    <section class="settings-screen" aria-label="Settings">
+      <h2 class="screen-title">Settings</h2>
+
       {#if isDesktop}
-        <label class="row">
-          <input type="checkbox" bind:checked={settings.systemProxy} onchange={persist} />
-          Set system proxy while connected
-        </label>
+        <div class="group">
+          <h3>General</h3>
+          <label class="row"><span>Open at login<small>Starts quietly in the menu bar</small></span>
+            <input type="checkbox" checked={settings.launchAtLogin} onchange={(e) => setFlag("launchAtLogin", e.currentTarget.checked)} /></label>
+          <label class="row"><span>Connect when Ondu opens</span>
+            <input type="checkbox" checked={settings.connectOnLaunch} onchange={(e) => setFlag("connectOnLaunch", e.currentTarget.checked)} /></label>
+          <label class="row"><span>Show in Dock<small>Off: Ondu lives only in the menu bar</small></span>
+            <input type="checkbox" checked={settings.showInDock} onchange={(e) => setFlag("showInDock", e.currentTarget.checked)} /></label>
+          <label class="row"><span>Notifications<small>Connected, failed, update ready</small></span>
+            <input type="checkbox" checked={settings.notifications} onchange={(e) => setFlag("notifications", e.currentTarget.checked)} /></label>
+        </div>
+      {:else}
+        <div class="group">
+          <h3>General</h3>
+          <label class="row"><span>Connect when Ondu opens</span>
+            <input type="checkbox" checked={settings.connectOnLaunch} onchange={(e) => setFlag("connectOnLaunch", e.currentTarget.checked)} /></label>
+          <label class="row"><span>Notifications</span>
+            <input type="checkbox" checked={settings.notifications} onchange={(e) => setFlag("notifications", e.currentTarget.checked)} /></label>
+        </div>
       {/if}
-      <label class="row">
-        Local proxy port
-        <input type="number" min="1024" max="65535" bind:value={settings.proxyPort} onchange={persist} />
-      </label>
-      <p class="note">
-        Changes apply on the next connect. Snowflake, WebTunnel and obfs4 use the bundled <code>lyrebird</code> transport.
-        {#if isDesktop}Apps that don't honour the system proxy can use SOCKS5 or HTTP at 127.0.0.1:{settings.proxyPort}.{/if}
-      </p>
+
+      <div class="group">
+        <h3>Connection</h3>
+        {#if isDesktop}
+          <label class="row"><span>Set system proxy while connected<small>Browsers and most apps follow it</small></span>
+            <input type="checkbox" checked={settings.systemProxy} onchange={(e) => setFlag("systemProxy", e.currentTarget.checked)} /></label>
+        {/if}
+        <label class="row"><span>Local proxy port<small>SOCKS5 and HTTP on 127.0.0.1</small></span>
+          <input type="number" min="1024" max="65535" bind:value={settings.proxyPort} onchange={persist} /></label>
+        <label>
+          <span>Bridge lines <small>For WebTunnel, obfs4 or Custom. One per line, free from bridges.torproject.org or Telegram @GetBridgesBot</small></span>
+          <textarea rows="4" bind:value={bridgeText} onchange={persist} placeholder="webtunnel [2001:db8::1]:443 FINGERPRINT url=https://example.com/path"></textarea>
+        </label>
+        <p class="note">Connection changes apply the next time you connect.</p>
+      </div>
+
+      {#if isDesktop}
+        <div class="group">
+          <h3>Updates</h3>
+          <label class="row"><span>Install updates automatically<small>Signed by Ondu and checked before installing</small></span>
+            <input type="checkbox" checked={settings.autoUpdate} onchange={(e) => setFlag("autoUpdate", e.currentTarget.checked)} /></label>
+          <div class="row-plain">
+            <span>Version {version}</span>
+            <button class="link" onclick={checkNow} disabled={checking}>{checking ? "Checking…" : "Check now"}</button>
+          </div>
+        </div>
+      {/if}
+
+      <button class="secondary" onclick={() => (showSettings = false)}>Done</button>
     </section>
   {/if}
 

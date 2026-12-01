@@ -1,9 +1,9 @@
 // Ondu website: route diagram, live exit counts, release details. No dependencies.
 (() => {
   const REPO = "xtuae/ondu";
-  const TAG = "macos-v0.1.0";
-  const ASSET = "Ondu_0.1.0_aarch64.dmg";
-  const SHA256 = "9344d678b83c8991116149d4044506357cc35d6542416e455ed0cb99300f8f74";
+  const TAG = "macos-v0.2.0";
+  const ASSET = "Ondu_0.2.0_aarch64.dmg";
+  const SHA256 = "b3c0e4d3f5caabf2de0a9d8978e675a48b26e4cf91798fac3f198e38b219c712";
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- Route diagram ---------- */
@@ -71,16 +71,19 @@
 
   /* ---------- Exit countries ---------- */
   const COUNTRIES = [
-    ["us", "United States"], ["nl", "Netherlands"], ["de", "Germany"], ["ch", "Switzerland"],
+    ["us", "United States"], ["nl", "Netherlands"], ["de", "Germany"], ["se", "Sweden"],
+    ["at", "Austria"], ["fr", "France"], ["no", "Norway"], ["ro", "Romania"], ["ch", "Switzerland"],
+    ["dk", "Denmark"], ["lu", "Luxembourg"], ["bg", "Bulgaria"], ["it", "Italy"], ["fi", "Finland"],
     ["gb", "United Kingdom"], ["sg", "Singapore"], ["ru", "Russia"], ["ae", "UAE"],
   ];
   // Snapshot from 1 Dec 2026, shown until (or unless) the live list loads.
-  const SNAPSHOT = { us: 1029, nl: 625, de: 365, ch: 25, gb: 9, sg: 5, ru: 0, ae: 0 };
+  const SNAPSHOT = { us: 1031, nl: 625, de: 366, se: 163, at: 122, fr: 59, no: 39, ro: 28, ch: 25, dk: 17, lu: 15, bg: 13, it: 12, fi: 12, gb: 9, sg: 5, ru: 0, ae: 0 };
   const table = document.querySelector("[data-exits]");
 
   const draw = (counts) => {
     const max = Math.max(...COUNTRIES.map(([c]) => counts[c] || 0), 1);
-    table.innerHTML = COUNTRIES.map(([cc, name]) => {
+    const rows = [...COUNTRIES].sort((a, b) => (counts[b[0]] || 0) - (counts[a[0]] || 0));
+    table.innerHTML = rows.map(([cc, name]) => {
       const n = counts[cc] || 0;
       const st = n >= 20 ? "plenty" : n > 0 ? "few" : "none";
       const label = { plenty: "plenty", few: "few", none: "none now" }[st];

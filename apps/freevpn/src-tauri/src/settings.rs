@@ -12,6 +12,16 @@ pub struct Settings {
     pub system_proxy: bool,
     /// Two-letter exit country code, or `None` for any (fastest).
     pub exit_country: Option<String>,
+    /// Show system notifications (connected, failed, update available).
+    pub notifications: bool,
+    /// Desktop: start Ondu (hidden, in the menu bar) when you log in.
+    pub launch_at_login: bool,
+    /// Connect as soon as Ondu starts.
+    pub connect_on_launch: bool,
+    /// macOS: show the Dock icon. Off = menu bar only.
+    pub show_in_dock: bool,
+    /// Desktop: check for and offer signed updates automatically.
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -21,6 +31,11 @@ impl Default for Settings {
             proxy_port: DEFAULT_PROXY_PORT,
             system_proxy: true,
             exit_country: None,
+            notifications: true,
+            launch_at_login: false,
+            connect_on_launch: false,
+            show_in_dock: true,
+            auto_update: true,
         }
     }
 }

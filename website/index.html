@@ -25,10 +25,11 @@
       <span>ondu</span>
     </a>
     <nav aria-label="Sections">
+      <a href="#screens">Screens</a>
       <a href="#how">How it works</a>
-      <a href="#exits">Exits</a>
-      <a href="#limits">Limits</a>
+      <a href="#free">Why free</a>
       <a href="#install">Install</a>
+      <a href="#faq">Questions</a>
       <a class="nav-src" href="https://github.com/xtuae/ondu">Source</a>
     </nav>
   </header>
@@ -45,12 +46,12 @@
           that could keep logs, because there is no Ondu server.
         </p>
         <div class="cta">
-          <a class="btn-dl" href="https://github.com/xtuae/ondu/releases/download/macos-v0.1.0/Ondu_0.1.0_aarch64.dmg" data-dl>
+          <a class="btn-dl" href="https://github.com/xtuae/ondu/releases/download/macos-v0.2.0/Ondu_0.2.0_aarch64.dmg" data-dl>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1ZM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3-1.5Z"/></svg>
             Download for Mac
           </a>
           <p class="dl-meta mono">
-            v0.1.0 · Apple silicon · macOS 11+ · <span data-size>15 MB</span>
+            v0.2.0 · Apple silicon · macOS 11+ · <span data-size>15 MB</span>
           </p>
         </div>
         <p class="other mono">Windows, Linux and Android are being tested. <a href="#platforms">Status →</a></p>
@@ -73,10 +74,61 @@
       <div><b>GPL</b><span>every line of code is public</span></div>
     </section>
 
+    <!-- Screens -->
+    <section id="screens" class="screens">
+      <div class="section-head">
+        <p class="kicker mono">The app</p>
+        <h2>Every screen, no surprises.</h2>
+        <p>These are screenshots of the real app. That's all of it: one window and a menu in your menu bar.</p>
+      </div>
+      <div class="gallery" tabindex="0" aria-label="App screenshots">
+        <figure><img src="img/app-off.png" width="400" height="640" loading="lazy" alt="Not protected: the power button is grey."><figcaption><b>Off</b>One button. Pick where you want to appear first, if you like.</figcaption></figure>
+        <figure><img src="img/app-connecting.png" width="400" height="640" loading="lazy" alt="Connecting at 62 percent."><figcaption><b>Connecting</b>Usually 5–15 seconds the first time, about a second after that.</figcaption></figure>
+        <figure><img src="img/app-on.png" width="400" height="640" loading="lazy" alt="Protected, with traffic counters."><figcaption><b>Protected</b>Live traffic counters, and a new exit with one click.</figcaption></figure>
+        <figure><img src="img/app-exits.png" width="400" height="640" loading="lazy" alt="Exit locations with live relay counts."><figcaption><b>Exit location</b>Live counts of stable exits. Countries with none are greyed out.</figcaption></figure>
+        <figure><img src="img/app-routes.png" width="400" height="640" loading="lazy" alt="Routes: Direct, Snowflake, WebTunnel, obfs4, Custom."><figcaption><b>Routes</b>Switch to Snowflake or a bridge when a network blocks Tor.</figcaption></figure>
+        <figure><img src="img/app-settings.png" width="400" height="640" loading="lazy" alt="Settings: open at login, notifications, system proxy, updates."><figcaption><b>Settings</b>Open at login, Dock icon, notifications, proxy port, bridges.</figcaption></figure>
+        <figure><img src="img/app-update.png" width="400" height="640" loading="lazy" alt="Update banner: a new version is available."><figcaption><b>Updates</b>Signed updates, installed with one click and a restart.</figcaption></figure>
+      </div>
+
+      <div class="menubar">
+        <div class="mb-copy">
+          <h3>Lives in your menu bar</h3>
+          <p>Close the window and Ondu keeps running. The shield fills in when you're protected. Click it to connect, change location or quit.</p>
+          <div class="mb-icons" aria-hidden="true">
+            <span><img src="img/tray-off.svg" width="22" height="22" alt="">Not connected</span>
+            <span><img src="img/tray-on.svg" width="22" height="22" alt="">Protected</span>
+          </div>
+        </div>
+        <ul class="mb-menu mono" aria-label="Menu bar menu">
+          <li class="dim">Connected · United States</li>
+          <li>Disconnect <kbd>⌘K</kbd></li>
+          <li class="sep"></li>
+          <li>Exit location <span>›</span></li>
+          <li>New identity</li>
+          <li class="sep"></li>
+          <li>Open Ondu</li>
+          <li>Settings… <kbd>⌘,</kbd></li>
+          <li>Check for updates…</li>
+          <li class="sep"></li>
+          <li>Quit Ondu <kbd>⌘Q</kbd></li>
+        </ul>
+        <div class="mb-notes">
+          <h3>Tells you when something changes</h3>
+          <ul class="notes">
+            <li><b>Connected</b>Your traffic now goes through Tor, leaving from United States.</li>
+            <li><b>Couldn't connect</b>No working Tor exit in AE right now. Choose another exit location, or Fastest.</li>
+            <li><b>Update available</b>Ondu 0.3.0 is ready to install.</li>
+          </ul>
+          <p class="fine">Only when the window isn't in front, and you can turn them off.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- How it works -->
     <section id="how" class="how">
       <div class="section-head">
-        <p class="kicker mono">01 · How a request travels</p>
+        <p class="kicker mono">How a request travels</p>
         <h2>Three hops. Nobody sees both ends.</h2>
         <p>
           Ondu wraps each request in three layers of encryption, one for each relay.
@@ -138,10 +190,49 @@
       </div>
     </section>
 
+    <section class="connect-steps">
+      <div class="section-head">
+        <p class="kicker mono">When you press Connect</p>
+        <h2>What actually happens.</h2>
+      </div>
+      <ol class="install-steps">
+        <li><b>Tor starts inside Ondu.</b> Ondu includes Arti, the Tor Project's own Tor client, and downloads the current list of relays.</li>
+        <li><b>A circuit is built.</b> It picks a guard, a middle and an exit relay (in the country you chose) and sets up the three layers of encryption.</li>
+        <li><b>Your Mac's proxy points at it.</b> Ondu opens a proxy at <span class="mono">127.0.0.1:9150</span> and switches macOS to use it while you're connected.</li>
+        <li><b>Your traffic goes through Tor.</b> Browsers and apps send their traffic to that proxy. Even DNS lookups happen at the exit, so your network can't see them.</li>
+      </ol>
+    </section>
+
+    <!-- Why free -->
+    <section id="free" class="free">
+      <div class="section-head">
+        <p class="kicker mono">Why it's free</p>
+        <h2>Free, because there's nothing to pay for.</h2>
+      </div>
+      <div class="free-grid">
+        <div>
+          <h3>No servers to rent</h3>
+          <p>A paid VPN rents servers and bandwidth, and you cover that cost. Ondu has no servers. Your traffic travels through the Tor network: thousands of relays run by volunteers, universities and non-profits who donate their bandwidth.</p>
+        </div>
+        <div>
+          <h3>Nothing to sell</h3>
+          <p>There's no account, so there's no customer data. No ads, no trackers, no "premium" tier. Ondu is a small app on your Mac and nothing else.</p>
+        </div>
+        <div>
+          <h3>Open source</h3>
+          <p>Every line is public under the GPL. You can read it, build it yourself, and check that the app does what this page says.</p>
+        </div>
+        <div>
+          <h3>The real cost is speed</h3>
+          <p>Volunteer relays are shared by millions of people, so Tor is slower than a paid VPN. If Ondu helps you, give something back: <a href="https://donate.torproject.org">donate to the Tor Project</a> or <a href="https://snowflake.torproject.org">run a Snowflake proxy</a> in your browser.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- Exits -->
     <section id="exits" class="exits">
       <div class="section-head">
-        <p class="kicker mono">02 · Where you appear</p>
+        <p class="kicker mono">Where you appear</p>
         <h2>Pick a country. Or let Tor pick the fastest.</h2>
         <p>
           Exit relays are run by volunteers, so some countries have hundreds and some
@@ -158,7 +249,7 @@
     <!-- Routes -->
     <section class="routes">
       <div class="section-head">
-        <p class="kicker mono">03 · When Tor is blocked</p>
+        <p class="kicker mono">When Tor is blocked</p>
         <h2>Four ways in.</h2>
         <p>Some networks block Tor. Ondu ships the Tor Project's own disguises, so you can still connect.</p>
       </div>
@@ -174,7 +265,7 @@
     <!-- Limits -->
     <section id="limits" class="limits">
       <div class="section-head">
-        <p class="kicker mono">04 · Honest limits</p>
+        <p class="kicker mono">Honest limits</p>
         <h2>What Ondu is good at, and what it isn't.</h2>
       </div>
       <div class="two-col">
@@ -203,27 +294,86 @@
     <!-- Install -->
     <section id="install" class="install">
       <div class="section-head">
-        <p class="kicker mono">05 · Install on a Mac</p>
+        <p class="kicker mono">Install on a Mac</p>
         <h2>Four steps, the first time only.</h2>
-        <p>This first release isn't notarised by Apple yet, so macOS asks you to confirm once.</p>
+        <p>Ondu isn't notarised by Apple yet, so macOS asks you to confirm once. After that, updates install themselves.</p>
       </div>
       <ol class="install-steps">
         <li><b>Open the .dmg.</b> Drag Ondu into your Applications folder.</li>
         <li><b>Open Ondu.</b> macOS says it can't check the app for malware. Click <i>Done</i>.</li>
         <li><b>Allow it once.</b> In System Settings → Privacy &amp; Security, scroll down and click <i>Open Anyway</i> next to Ondu.</li>
-        <li><b>Click the power button.</b> macOS asks for your password: that's Ondu switching your proxy on. It asks again when you disconnect, to switch it off.</li>
+        <li><b>Click the power button.</b> The first time, macOS asks for your password so Ondu can switch your proxy. After that it never asks again.</li>
       </ol>
       <div class="checksum">
-        <p class="mono">SHA-256 of Ondu_0.1.0_aarch64.dmg</p>
+        <p class="mono">SHA-256 of Ondu_0.2.0_aarch64.dmg</p>
         <code data-sha>pending</code>
-        <p class="fine">To check your download, run <span class="mono">shasum -a 256 ~/Downloads/Ondu_0.1.0_aarch64.dmg</span> in Terminal and compare.</p>
+        <p class="fine">To check your download, run <span class="mono">shasum -a 256 ~/Downloads/Ondu_0.2.0_aarch64.dmg</span> in Terminal and compare.</p>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="faq">
+      <div class="section-head">
+        <p class="kicker mono">Questions</p>
+        <h2>Things people ask in the first five minutes.</h2>
+      </div>
+      <div class="qa">
+        <details open>
+          <summary>What does "exit location" actually mean?</summary>
+          <p>It's the country websites think you're in. Your traffic leaves the Tor network from an <b>exit relay</b>, and websites see that relay's address, not yours. Pick a country and Ondu only uses exits there. <b>Fastest</b> lets Tor use any exit, which is usually quickest.</p>
+          <p>It doesn't change where you really are, and it doesn't hide anything more. It only changes where you appear to be.</p>
+        </details>
+        <details>
+          <summary>Why are some countries greyed out, or marked "few"?</summary>
+          <p>Exit relays are run by volunteers, and some countries have very few, or none. Right now the Netherlands, Germany, Sweden and the US have hundreds; Singapore has a handful; the UAE and Russia have none. The numbers next to each country are live counts of <b>stable</b> exits. Tap <i>Check live availability</i> while connected to update them.</p>
+          <p>With only a few exits, connections are slower and drop more often. If a country has none, Ondu says so instead of pretending to connect. Pick another country or Fastest.</p>
+        </details>
+        <details>
+          <summary>Why does my Mac ask for my password?</summary>
+          <p>To make your browsers use Tor, Ondu switches on your Mac's <b>proxy</b> setting, and macOS only lets an administrator change it. The first time you connect, macOS asks for your password once. Ondu then saves a narrow permission that lets <i>only your user</i> switch <i>only the proxy setting</i> without asking again. It can't change anything else.</p>
+          <p>To take that permission back, run <span class="mono">sudo rm /etc/sudoers.d/ondu</span> in Terminal.</p>
+        </details>
+        <details>
+          <summary>macOS says it "can't check Ondu for malware". Is it safe?</summary>
+          <p>That message appears for any app that isn't notarised by Apple, which costs a paid developer account Ondu doesn't have yet. It doesn't mean anything was found. The code is public, and each download's SHA-256 checksum is listed above so you can check that the file you got is the one we published. To open it, go to <i>System Settings → Privacy &amp; Security</i> and click <i>Open Anyway</i>, once.</p>
+        </details>
+        <details>
+          <summary>What's a "system proxy", and does it cover every app?</summary>
+          <p>A proxy is a middle stop for internet traffic. When Ondu is connected, it points your Mac's proxy at itself (<span class="mono">127.0.0.1:9150</span>), so Safari, Chrome, Firefox and most apps send their traffic through Tor.</p>
+          <p>Some apps ignore the proxy setting, like some games, video-call apps and command-line tools. Their traffic goes out normally, not through Tor. If an app lets you set a SOCKS5 proxy, point it at <span class="mono">127.0.0.1:9150</span>.</p>
+        </details>
+        <details>
+          <summary>Which route should I pick?</summary>
+          <p><b>Direct</b>, unless it won't connect. If you're on a network that blocks Tor, like some countries, schools or offices, switch to <b>Snowflake</b>, which needs no setup. If that's blocked too, get free bridge lines from <a href="https://bridges.torproject.org">bridges.torproject.org</a>, paste them in Settings, and pick <b>WebTunnel</b> or <b>obfs4</b>.</p>
+          <p>Choosing an exit country doesn't help you get <i>into</i> Tor. If you're inside Russia or the UAE, the route is what matters.</p>
+        </details>
+        <details>
+          <summary>Why is it slower than my normal connection?</summary>
+          <p>Each request travels through three relays in different places, often different countries, and those relays are shared by millions of people. Browsing and reading are fine. Large downloads and HD video are noticeably slower. <b>New identity</b> picks fresh relays if one path feels slow.</p>
+        </details>
+        <details>
+          <summary>Does Ondu keep logs or see my traffic?</summary>
+          <p>There's no Ondu server, so there's nowhere for logs to go. The app runs on your Mac and talks straight to the Tor network. Ondu does connect to GitHub to check for updates, and to the Tor Project when you check live availability, which happens through Tor.</p>
+        </details>
+        <details>
+          <summary>How do updates work?</summary>
+          <p>Every six hours Ondu checks for a new version. When there is one, you'll see a banner and a notification. Click <i>Install</i> and Ondu downloads it, checks it's signed with our key, installs it and restarts. You can turn this off or check by hand in Settings.</p>
+        </details>
+        <details>
+          <summary>I closed the window. Is Ondu still running?</summary>
+          <p>Yes. Closing the window keeps Ondu in the menu bar, so you stay protected. The shield is filled while you're connected. To stop completely, choose <i>Quit Ondu</i> from that menu or press <span class="mono">⌘Q</span>. Quitting switches your proxy back off.</p>
+        </details>
+        <details>
+          <summary>Is Tor legal? Is it the same as the "dark web"?</summary>
+          <p>Tor is legal in most countries and is used by journalists, researchers, companies and ordinary people who want privacy. It can also open <span class="mono">.onion</span> sites, but most people use it to browse the normal web privately. Check your local laws if you're unsure.</p>
+        </details>
       </div>
     </section>
 
     <!-- Platforms -->
     <section id="platforms" class="platforms">
       <div class="section-head">
-        <p class="kicker mono">06 · Other platforms</p>
+        <p class="kicker mono">Other platforms</p>
         <h2>Same app, more devices soon.</h2>
       </div>
       <ul class="plat">

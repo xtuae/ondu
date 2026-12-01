@@ -1,0 +1,406 @@
+//! Desktop-only pieces: menu bar icon and menu, notifications, launch at login, Dock icon
+//! and signed auto-updates.
+
+use crate::{AppState, Settings, connect_now, persist_settings, shutdown};
+use freevpn_core::Status;
+use serde::Serialize;
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::image::Image;
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::tray::{TrayIcon, TrayIconBuilder};
+use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri_plugin_notification::NotificationExt;
+
+/// Exit locations offered in the menu, in display order (matches the app's chips).
+pub const EXITS: &[(Option<&str>, &str)] = &[
+    (None, "Fastest"),
+    (Some("nl"), "Netherlands"),
+    (Some("de"), "Germany"),
+    (Some("se"), "Sweden"),
+    (Some("at"), "Austria"),
+    (Some("fr"), "France"),
+    (Some("no"), "Norway"),
+    (Some("ro"), "Romania"),
+    (Some("ch"), "Switzerland"),
+    (Some("dk"), "Denmark"),
+    (Some("lu"), "Luxembourg"),
+    (Some("bg"), "Bulgaria"),
+    (Some("it"), "Italy"),
+    (Some("fi"), "Finland"),
+    (Some("gb"), "United Kingdom"),
+    (Some("ru"), "Russia"),
+    (Some("us"), "United States"),
+    (Some("sg"), "Singapore"),
+    (Some("ae"), "UAE"),
+];
+
+pub fn exit_name(code: Option<&str>) -> String {
+    match code {
+        None => "the fastest exit".into(),
+        Some(c) => EXITS
+            .iter()
+            .find(|(k, _)| k.is_some_and(|k| k.eq_ignore_ascii_case(c)))
+            .map(|(_, n)| n.to_string())
+            .unwrap_or_else(|| c.to_uppercase()),
+    }
+}
+
+/// An update found by the background check, shown in the app and the menu.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub version: String,
+    pub notes: Option<String>,
+}
+
+pub struct Desktop {
+    tray: TrayIcon,
+    status: MenuItem<Wry>,
+    toggle: MenuItem<Wry>,
+    identity: MenuItem<Wry>,
+    update: MenuItem<Wry>,
+    exits: Vec<(Option<String>, CheckMenuItem<Wry>)>,
+    exit_menu: Submenu<Wry>,
+    pub available: Mutex<Option<UpdateInfo>>,
+    last_status: Mutex<&'static str>,
+}
+
+const ICON_OFF: &[u8] = include_bytes!("../icons/tray-off.png");
+const ICON_ON: &[u8] = include_bytes!("../icons/tray-on.png");
+
+pub fn setup(app: &tauri::App) -> tauri::Result<()> {
+    let settings = app.state::<AppState>().settings.lock().unwrap().clone();
+
+    let status = MenuItem::with_id(app, "status", "Not connected", false, None::<&str>)?;
+    let toggle = MenuItem::with_id(app, "toggle", "Connect", true, Some("CmdOrCtrl+K"))?;
+    let identity = MenuItem::with_id(app, "identity", "New identity", false, None::<&str>)?;
+
+    let exits: Vec<(Option<String>, CheckMenuItem<Wry>)> = EXITS
+        .iter()
+        .map(|(code, name)| {
+            let id = format!("exit:{}", code.unwrap_or("any"));
+            let checked = settings.exit_country.as_deref().map(str::to_ascii_lowercase) == code.map(String::from);
+            CheckMenuItem::with_id(app, id, *name, true, checked, None::<&str>).map(|i| (code.map(String::from), i))
+        })
+        .collect::<tauri::Result<_>>()?;
+    let exit_refs: Vec<&dyn IsMenuItem<Wry>> = exits.iter().map(|(_, i)| i as &dyn IsMenuItem<Wry>).collect();
+    let exit_menu = Submenu::with_id_and_items(app, "exits", "Exit location", true, &exit_refs)?;
+
+    let open = MenuItem::with_id(app, "open", "Open Ondu", true, None::<&str>)?;
+    let prefs = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+    let update = MenuItem::with_id(app, "update", "Check for updates…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Ondu", true, Some("CmdOrCtrl+Q"))?;
+    let sep = || PredefinedMenuItem::separator(app);
+
+    let menu = Menu::with_items(
+        app,
+        &[
+            &status, &toggle, &sep()?, &exit_menu, &identity, &sep()?, &open, &prefs, &update, &sep()?, &quit,
+        ],
+    )?;
+
+    let tray = TrayIconBuilder::with_id("ondu")
+        .icon(Image::from_bytes(ICON_OFF)?)
+        .icon_as_template(true)
+        .tooltip("Ondu: not connected")
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .on_menu_event(on_menu)
+        .build(app)?;
+
+    app.manage(Desktop {
+        tray,
+        status,
+        toggle,
+        identity,
+        update,
+        exits,
+        exit_menu,
+        available: Mutex::new(None),
+        last_status: Mutex::new("disconnected"),
+    });
+
+    apply_dock(app.handle(), settings.show_in_dock);
+    Ok(())
+}
+
+fn show_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+fn on_menu(app: &AppHandle, event: tauri::menu::MenuEvent) {
+    let id = event.id.as_ref().to_string();
+    match id.as_str() {
+        "open" => show_window(app),
+        "settings" => {
+            show_window(app);
+            let _ = app.emit("open-settings", ());
+        }
+        "toggle" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let state = app.state::<AppState>();
+                if matches!(state.engine.status(), Status::Disconnected | Status::Error { .. }) {
+                    if let Err(e) = connect_now(&app).await {
+                        tracing::warn!("connect failed: {e}");
+                    }
+                } else {
+                    shutdown(&app).await;
+                }
+            });
+        }
+        "identity" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if app.state::<AppState>().engine.new_identity().await.is_ok() {
+                    notify(&app, "New identity", "New connections now use a different exit.");
+                }
+            });
+        }
+        "update" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let available = app.state::<Desktop>().available.lock().unwrap().clone();
+                if available.is_some() {
+                    show_window(&app);
+                    let _ = app.emit("open-update", ());
+                } else {
+                    match check_for_update(&app).await {
+                        Ok(Some(_)) => {
+                            show_window(&app);
+                            let _ = app.emit("open-update", ());
+                        }
+                        Ok(None) => notify_always(&app, "Ondu is up to date", &format!("Version {} is the latest.", app.package_info().version)),
+                        Err(e) => notify_always(&app, "Couldn't check for updates", &e),
+                    }
+                }
+            });
+        }
+        "quit" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                shutdown(&app).await;
+                app.exit(0);
+            });
+        }
+        other if other.starts_with("exit:") => {
+            let code = other.trim_start_matches("exit:");
+            let code = (code != "any").then(|| code.to_string());
+            let state = app.state::<AppState>();
+            let connected = !matches!(state.engine.status(), Status::Disconnected | Status::Error { .. });
+            if !connected {
+                let mut s = state.settings.lock().unwrap().clone();
+                s.exit_country = code;
+                if let Err(e) = persist_settings(app, &state, s) {
+                    tracing::warn!("could not save settings: {e}");
+                }
+                let _ = app.emit("settings-changed", ());
+            }
+            // Re-sync the check marks either way (a click toggles the clicked item).
+            sync_exits(app);
+        }
+        _ => {}
+    }
+}
+
+fn sync_exits(app: &AppHandle) {
+    let Some(d) = app.try_state::<Desktop>() else { return };
+    let current = app.state::<AppState>().settings.lock().unwrap().exit_country.clone();
+    let current = current.map(|c| c.to_ascii_lowercase());
+    for (code, item) in &d.exits {
+        let _ = item.set_checked(*code == current);
+    }
+}
+
+/// Called for every engine status change: menu bar icon, menu text, notifications.
+pub fn on_status(app: &AppHandle, status: &Status) {
+    let Some(d) = app.try_state::<Desktop>() else { return };
+    let exit = app.state::<AppState>().settings.lock().unwrap().exit_country.clone();
+    let name = exit_name(exit.as_deref());
+    let (key, line, toggle, icon, tip) = match status {
+        Status::Connected { .. } => ("connected", format!("Connected · {}", title_case_exit(&name)), "Disconnect", ICON_ON, "Ondu: protected"),
+        Status::Connecting { progress, .. } => (
+            "connecting",
+            format!("Connecting… {}%", (progress * 100.0).round() as u32),
+            "Cancel",
+            ICON_OFF,
+            "Ondu: connecting",
+        ),
+        Status::Error { .. } => ("error", "Connection failed".to_string(), "Connect", ICON_OFF, "Ondu: not connected"),
+        Status::Disconnected => ("disconnected", "Not connected".to_string(), "Connect", ICON_OFF, "Ondu: not connected"),
+    };
+    let _ = d.status.set_text(&line);
+    let _ = d.toggle.set_text(toggle);
+    let _ = d.identity.set_enabled(key == "connected");
+    let _ = d.exit_menu.set_enabled(key == "disconnected" || key == "error");
+    if let Ok(img) = Image::from_bytes(icon) {
+        let _ = d.tray.set_icon(Some(img));
+        let _ = d.tray.set_icon_as_template(true);
+    }
+    let _ = d.tray.set_tooltip(Some(tip));
+
+    // Notify on transitions only (progress updates arrive many times a second).
+    let prev = std::mem::replace(&mut *d.last_status.lock().unwrap(), key);
+    if prev == key {
+        return;
+    }
+    match status {
+        Status::Connected { .. } => notify(app, "Connected", &format!("Your traffic now goes through Tor, leaving from {name}.")),
+        Status::Error { message } => notify(app, "Couldn't connect", message),
+        Status::Disconnected if prev == "connected" => notify(app, "Disconnected", "Your traffic no longer goes through Tor."),
+        _ => {}
+    }
+}
+
+fn title_case_exit(name: &str) -> String {
+    if name == "the fastest exit" { "fastest exit".into() } else { name.to_string() }
+}
+
+/// A notification, unless the user turned them off or is already looking at the app.
+pub fn notify(app: &AppHandle, title: &str, body: &str) {
+    if !app.state::<AppState>().settings.lock().unwrap().notifications {
+        return;
+    }
+    let focused = app
+        .get_webview_window("main")
+        .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
+        .unwrap_or(false);
+    if !focused {
+        notify_always(app, title, body);
+    }
+}
+
+/// A notification in reply to something the user just asked for from the menu.
+fn notify_always(app: &AppHandle, title: &str, body: &str) {
+    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+        tracing::warn!("notification failed: {e}");
+    }
+}
+
+/// Apply settings that live outside our own process: launch at login and the Dock icon.
+pub fn apply_settings(app: &AppHandle, old: &Settings, new: &Settings) -> Result<(), String> {
+    if old.launch_at_login != new.launch_at_login {
+        use tauri_plugin_autostart::ManagerExt;
+        let al = app.autolaunch();
+        let r = if new.launch_at_login { al.enable() } else { al.disable() };
+        r.map_err(|e| format!("couldn't change launch at login: {e}"))?;
+    }
+    if old.show_in_dock != new.show_in_dock {
+        apply_dock(app, new.show_in_dock);
+    }
+    if !old.auto_update && new.auto_update {
+        spawn_update_checks(app.clone());
+    }
+    sync_exits(app);
+    Ok(())
+}
+
+pub fn launch_at_login_enabled(app: &AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+fn apply_dock(app: &AppHandle, show: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let policy = if show { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory };
+        let _ = app.set_activation_policy(policy);
+        if !show {
+            // Switching to menu-bar-only can hide the window; bring it back if it was open.
+            if let Some(w) = app.get_webview_window("main") {
+                if w.is_visible().unwrap_or(false) {
+                    let _ = w.set_focus();
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, show);
+}
+
+/* ---------- Updates ---------- */
+
+/// Check the update feed once. Remembers the result for the app and the menu.
+pub async fn check_for_update(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?;
+    let info = update.map(|u| UpdateInfo { version: u.version.clone(), notes: u.body.clone() });
+    let d = app.state::<Desktop>();
+    let was = d.available.lock().unwrap().clone();
+    *d.available.lock().unwrap() = info.clone();
+    match &info {
+        Some(i) => {
+            let _ = d.update.set_text(format!("Update to {}…", i.version));
+            let _ = app.emit("update-available", i.clone());
+            if was.as_ref().map(|w| &w.version) != Some(&i.version) {
+                notify(app, "Update available", &format!("Ondu {} is ready to install.", i.version));
+            }
+        }
+        None => {
+            let _ = d.update.set_text("Check for updates…");
+        }
+    }
+    Ok(info)
+}
+
+/// Download, verify (signature), install, then restart into the new version.
+pub async fn install_update(app: &AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("Ondu is already up to date")?;
+    let _ = app.emit("update-progress", 0.0);
+    let total = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let handle = app.clone();
+    update
+        .download_and_install(
+            move |chunk, len| {
+                let got = total.fetch_add(chunk as u64, std::sync::atomic::Ordering::Relaxed) + chunk as u64;
+                if let Some(len) = len.filter(|l| *l > 0) {
+                    let _ = handle.emit("update-progress", got as f64 / len as f64);
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    // Restore the OS proxy before the old process goes away.
+    shutdown(app).await;
+    app.restart();
+}
+
+/// Check shortly after launch, then every six hours, while auto-update is on.
+pub fn spawn_update_checks(app: AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        loop {
+            if !app.state::<AppState>().settings.lock().unwrap().auto_update {
+                break;
+            }
+            if let Err(e) = check_for_update(&app).await {
+                tracing::info!("update check failed: {e}");
+            }
+            tokio::time::sleep(Duration::from_secs(6 * 60 * 60)).await;
+        }
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+}

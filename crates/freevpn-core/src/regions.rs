@@ -12,18 +12,24 @@ use std::net::SocketAddr;
 
 /// Regions featured in the app, in display order. Data for all countries is still available.
 pub const FEATURED: &[(&str, &str)] = &[
-    ("us", "United States"),
+    ("nl", "Netherlands"),
+    ("de", "Germany"),
+    ("se", "Sweden"),
+    ("at", "Austria"),
+    ("fr", "France"),
+    ("no", "Norway"),
+    ("ro", "Romania"),
+    ("ch", "Switzerland"),
+    ("dk", "Denmark"),
+    ("lu", "Luxembourg"),
+    ("bg", "Bulgaria"),
+    ("it", "Italy"),
+    ("fi", "Finland"),
     ("gb", "United Kingdom"),
+    ("ru", "Russia"),
+    ("us", "United States"),
     ("sg", "Singapore"),
     ("ae", "United Arab Emirates"),
-    ("ru", "Russia"),
-    ("de", "Germany"),
-    ("nl", "Netherlands"),
-    ("fr", "France"),
-    ("ch", "Switzerland"),
-    ("se", "Sweden"),
-    ("ca", "Canada"),
-    ("jp", "Japan"),
 ];
 
 const ONIONOO: &str = "https://onionoo.torproject.org/details?type=relay&running=true&flag=Exit&fields=country,country_name,exit_probability,flags";
