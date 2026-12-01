@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ondu: a free VPN built on Tor</title>
+  <meta name="description" content="Ondu routes your Mac's traffic through Tor's volunteer relays. No account, no subscription, no company server. Free and open source.">
+  <meta property="og:title" content="Ondu: a free VPN built on Tor">
+  <meta property="og:description" content="No account, no subscription, no company server. Your traffic goes through Tor's volunteer relays.">
+  <meta property="og:image" content="https://xtuae.github.io/ondu/img/og.png">
+  <meta property="og:url" content="https://xtuae.github.io/ondu/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f1ece2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <a class="mark" href="#" aria-label="Ondu home">
+      <img src="img/icon.svg" alt="" width="28" height="28">
+      <span>ondu</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#exits">Exits</a>
+      <a href="#limits">Limits</a>
+      <a href="#install">Install</a>
+      <a class="nav-src" href="https://github.com/xtuae/ondu">Source</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="kicker mono">Free · Open source · Runs on Tor</p>
+        <h1>A VPN with no company behind it.</h1>
+        <p class="lede">
+          Ondu sends your Mac's traffic through Tor's volunteer relays.
+          There's no account to make, nothing to pay, and no Ondu server
+          that could keep logs, because there is no Ondu server.
+        </p>
+        <div class="cta">
+          <a class="btn-dl" href="https://github.com/xtuae/ondu/releases/download/macos-v0.1.0/Ondu_0.1.0_aarch64.dmg" data-dl>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1ZM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3-1.5Z"/></svg>
+            Download for Mac
+          </a>
+          <p class="dl-meta mono">
+            v0.1.0 · Apple silicon · macOS 11+ · <span data-size>15 MB</span>
+          </p>
+        </div>
+        <p class="other mono">Windows, Linux and Android are being tested. <a href="#platforms">Status →</a></p>
+      </div>
+
+      <figure class="hero-shot">
+        <div class="window">
+          <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>Ondu</span></div>
+          <img src="img/app-on.png" width="400" height="640" alt="Ondu connected: Protected, with upload and download counters and the exit location list.">
+        </div>
+        <figcaption class="mono">The whole app. One button, a few choices.</figcaption>
+      </figure>
+    </section>
+
+    <!-- Facts strip -->
+    <section class="facts" aria-label="At a glance">
+      <div><b>0</b><span>accounts, emails or payments</span></div>
+      <div><b>3</b><span>volunteer relays between you and a site</span></div>
+      <div><b data-relays>~7,000</b><span>Tor relays to choose from right now</span></div>
+      <div><b>GPL</b><span>every line of code is public</span></div>
+    </section>
+
+    <!-- How it works -->
+    <section id="how" class="how">
+      <div class="section-head">
+        <p class="kicker mono">01 · How a request travels</p>
+        <h2>Three hops. Nobody sees both ends.</h2>
+        <p>
+          Ondu wraps each request in three layers of encryption, one for each relay.
+          Every relay can only open its own layer, so it learns where the request came
+          from or where it's going, but never both.
+        </p>
+      </div>
+
+      <div class="route" data-route>
+        <svg class="route-svg" viewBox="0 64 1000 140" role="img" aria-labelledby="route-title">
+          <title id="route-title">A request leaves your Mac with three layers, loses one at each relay, and reaches the website.</title>
+          <line class="wire" x1="90" y1="120" x2="910" y2="120"/>
+          <g class="node" data-node="0" transform="translate(90 120)">
+            <rect x="-46" y="-34" width="92" height="68" rx="10"/>
+            <path class="glyph" d="M-18 -12h36v22h-36z M-26 14h52" />
+            <text y="66">Your Mac</text>
+          </g>
+          <g class="node" data-node="1" transform="translate(295 120)">
+            <circle r="36"/>
+            <text class="n" y="7">1</text>
+            <text y="66">Guard relay</text>
+          </g>
+          <g class="node" data-node="2" transform="translate(500 120)">
+            <circle r="36"/>
+            <text class="n" y="7">2</text>
+            <text y="66">Middle relay</text>
+          </g>
+          <g class="node" data-node="3" transform="translate(705 120)">
+            <circle r="36"/>
+            <text class="n" y="7">3</text>
+            <text y="66">Exit relay</text>
+          </g>
+          <g class="node" data-node="4" transform="translate(910 120)">
+            <rect x="-46" y="-34" width="92" height="68" rx="10"/>
+            <path class="glyph" d="M-20 -14h40v28h-40z M-20 -6h40" />
+            <text y="66">Website</text>
+          </g>
+          <g class="packet" data-packet transform="translate(90 120)">
+            <circle class="l3" r="24"/>
+            <circle class="l2" r="17"/>
+            <circle class="l1" r="10"/>
+            <circle class="core" r="4.5"/>
+          </g>
+        </svg>
+
+        <div class="route-ui">
+          <ol class="steps" data-steps>
+            <li class="on"><span class="mono">Your Mac</span>Ondu wraps the request in three layers, one for each relay.</li>
+            <li><span class="mono">Guard</span>Opens the outer layer. Sees your IP address, but the rest is still sealed.</li>
+            <li><span class="mono">Middle</span>Opens the second layer. Knows only the guard and the exit.</li>
+            <li><span class="mono">Exit</span>Opens the last layer and sends the request on. Sees the website, not you.</li>
+            <li><span class="mono">Website</span>Sees a Tor exit's address. Your IP never arrives.</li>
+          </ol>
+          <div class="route-controls">
+            <button type="button" class="btn-line" data-play>Play</button>
+            <button type="button" class="btn-line" data-step>Step</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Exits -->
+    <section id="exits" class="exits">
+      <div class="section-head">
+        <p class="kicker mono">02 · Where you appear</p>
+        <h2>Pick a country. Or let Tor pick the fastest.</h2>
+        <p>
+          Exit relays are run by volunteers, so some countries have hundreds and some
+          have none. These are the stable exits in each country Ondu offers,
+          <span data-live-note>from the Tor Project's live relay list.</span>
+        </p>
+      </div>
+      <div class="exit-table" data-exits>
+        <!-- rows rendered by app.js; this fallback is a recent snapshot -->
+      </div>
+      <p class="fine mono" data-exit-stamp>Snapshot from 1 Dec 2026.</p>
+    </section>
+
+    <!-- Routes -->
+    <section class="routes">
+      <div class="section-head">
+        <p class="kicker mono">03 · When Tor is blocked</p>
+        <h2>Four ways in.</h2>
+        <p>Some networks block Tor. Ondu ships the Tor Project's own disguises, so you can still connect.</p>
+      </div>
+      <dl class="route-list">
+        <div><dt>Direct</dt><dd>Straight to public relays. The fastest, and the right choice on most networks.</dd><span class="tag mono">default</span></div>
+        <div><dt>Snowflake</dt><dd>Looks like a video call through volunteers' browsers. Works in most censored countries.</dd><span class="tag mono">no setup</span></div>
+        <div><dt>WebTunnel</dt><dd>Looks like ordinary visits to an HTTPS website.</dd><span class="tag mono">bridge lines</span></div>
+        <div><dt>obfs4</dt><dd>Random-looking traffic to bridges that aren't publicly listed.</dd><span class="tag mono">bridge lines</span></div>
+      </dl>
+      <p class="fine">Bridge lines are free from <a href="https://bridges.torproject.org">bridges.torproject.org</a> or the Telegram bot <a href="https://t.me/GetBridgesBot">@GetBridgesBot</a>.</p>
+    </section>
+
+    <!-- Limits -->
+    <section id="limits" class="limits">
+      <div class="section-head">
+        <p class="kicker mono">04 · Honest limits</p>
+        <h2>What Ondu is good at, and what it isn't.</h2>
+      </div>
+      <div class="two-col">
+        <div>
+          <h3>Good for</h3>
+          <ul class="ticks">
+            <li>Browsing without your network or ISP seeing which sites you visit</li>
+            <li>Hiding your IP address from the sites themselves</li>
+            <li>Getting past blocks on networks that censor sites or Tor itself</li>
+            <li>Opening <span class="mono">.onion</span> sites directly</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Not for</h3>
+          <ul class="crosses">
+            <li>Streaming in high definition: Tor is slower than paid VPNs</li>
+            <li>Torrenting: it's slow, and it strains a network that volunteers run</li>
+            <li>Gaming and voice calls: Tor only carries TCP, not UDP</li>
+            <li>Sites that block Tor, such as some banks and shops</li>
+            <li>Apps that ignore the macOS proxy setting: their traffic goes out directly</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install -->
+    <section id="install" class="install">
+      <div class="section-head">
+        <p class="kicker mono">05 · Install on a Mac</p>
+        <h2>Four steps, the first time only.</h2>
+        <p>This first release isn't notarised by Apple yet, so macOS asks you to confirm once.</p>
+      </div>
+      <ol class="install-steps">
+        <li><b>Open the .dmg.</b> Drag Ondu into your Applications folder.</li>
+        <li><b>Open Ondu.</b> macOS says it can't check the app for malware. Click <i>Done</i>.</li>
+        <li><b>Allow it once.</b> In System Settings → Privacy &amp; Security, scroll down and click <i>Open Anyway</i> next to Ondu.</li>
+        <li><b>Click the power button.</b> macOS asks for your password: that's Ondu switching your proxy on. It asks again when you disconnect, to switch it off.</li>
+      </ol>
+      <div class="checksum">
+        <p class="mono">SHA-256 of Ondu_0.1.0_aarch64.dmg</p>
+        <code data-sha>pending</code>
+        <p class="fine">To check your download, run <span class="mono">shasum -a 256 ~/Downloads/Ondu_0.1.0_aarch64.dmg</span> in Terminal and compare.</p>
+      </div>
+    </section>
+
+    <!-- Platforms -->
+    <section id="platforms" class="platforms">
+      <div class="section-head">
+        <p class="kicker mono">06 · Other platforms</p>
+        <h2>Same app, more devices soon.</h2>
+      </div>
+      <ul class="plat">
+        <li><b>macOS</b><span class="mono ok">Available · Apple silicon</span></li>
+        <li><b>macOS (Intel)</b><span class="mono wait">In testing</span></li>
+        <li><b>Windows</b><span class="mono wait">In testing</span></li>
+        <li><b>Linux</b><span class="mono wait">In testing</span></li>
+        <li><b>Android &amp; Google TV</b><span class="mono wait">In testing</span></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div>
+      <span class="mark small"><img src="img/icon.svg" alt="" width="20" height="20"><span>ondu</span></span>
+      <p>Free software under GPL-3.0. Built with <a href="https://gitlab.torproject.org/tpo/core/arti">Arti</a>, the Tor Project's Rust Tor client.</p>
+    </div>
+    <p class="fine">Ondu is an independent project, not affiliated with or endorsed by The Tor Project, Inc. Tor is a trademark of The Tor Project, Inc.</p>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
