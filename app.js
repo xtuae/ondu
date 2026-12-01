@@ -116,6 +116,52 @@
       .catch(() => { /* keep the snapshot */ });
   }
 
+  /* ---------- GitHub stars and download counts ---------- */
+  // Live from GitHub's public API (60 requests/hour per visitor), cached for this tab.
+  const cached = (key, url) => {
+    try {
+      const hit = sessionStorage.getItem(key);
+      if (hit) return Promise.resolve(JSON.parse(hit));
+    } catch (e) {}
+    return fetch(url)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d) => {
+        try { sessionStorage.setItem(key, JSON.stringify(d)); } catch (e) {}
+        return d;
+      });
+  };
+  const fmt = (n) => n.toLocaleString("en-US");
+
+  cached("ondu-repo", `https://api.github.com/repos/${REPO}`)
+    .then((r) => {
+      const n = r.stargazers_count || 0;
+      // Show a count only once there is one; "Star on GitHub" reads better than "0".
+      if (n > 0) {
+        document.querySelectorAll("[data-stars]").forEach((el) => { el.textContent = `★ ${fmt(n)}`; el.hidden = false; });
+        const cta = document.querySelector("[data-star-cta]");
+        if (cta) cta.textContent = `★ ${fmt(n)} stars on GitHub`;
+      }
+    })
+    .catch(() => {});
+
+  cached("ondu-releases", `https://api.github.com/repos/${REPO}/releases?per_page=100`)
+    .then((list) => {
+      let mac = 0, android = 0, updates = 0;
+      for (const rel of list) {
+        for (const a of rel.assets || []) {
+          if (a.name.endsWith(".dmg")) mac += a.download_count;
+          else if (a.name.endsWith(".apk")) android += a.download_count;
+          else if (a.name.endsWith(".app.tar.gz")) updates += a.download_count;
+        }
+      }
+      const total = mac + android;
+      const el = document.querySelector("[data-dl-count]");
+      if (!el || total === 0) return;
+      el.innerHTML = `<b>${fmt(total)}</b> downloads <span>· ${fmt(mac)} Mac · ${fmt(android)} Android${updates ? ` · ${fmt(updates)} automatic updates` : ""}</span>`;
+      el.hidden = false;
+    })
+    .catch(() => {});
+
   /* ---------- Release details ---------- */
   const shaEl = document.querySelector("[data-sha]");
   if (shaEl) shaEl.textContent = SHA256;
