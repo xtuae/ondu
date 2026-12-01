@@ -10,6 +10,7 @@ use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Wry};
+#[cfg(not(target_os = "macos"))]
 use tauri_plugin_notification::NotificationExt;
 
 /// Exit locations offered in the menu, in display order (matches the app's chips).
@@ -70,6 +71,26 @@ pub struct Desktop {
 
 const ICON_OFF: &[u8] = include_bytes!("../icons/tray-off.png");
 const ICON_ON: &[u8] = include_bytes!("../icons/tray-on.png");
+// Same, with a dot while an update is waiting.
+const ICON_OFF_UPDATE: &[u8] = include_bytes!("../icons/tray-off-update.png");
+const ICON_ON_UPDATE: &[u8] = include_bytes!("../icons/tray-on-update.png");
+
+/// Menu bar icon for the current state: filled when protected, dotted when an update waits.
+fn refresh_icon(app: &AppHandle) {
+    let Some(d) = app.try_state::<Desktop>() else { return };
+    let on = matches!(app.state::<AppState>().engine.status(), Status::Connected { .. });
+    let update = d.available.lock().unwrap().is_some();
+    let bytes = match (on, update) {
+        (true, false) => ICON_ON,
+        (false, false) => ICON_OFF,
+        (true, true) => ICON_ON_UPDATE,
+        (false, true) => ICON_OFF_UPDATE,
+    };
+    if let Ok(img) = Image::from_bytes(bytes) {
+        let _ = d.tray.set_icon(Some(img));
+        let _ = d.tray.set_icon_as_template(true);
+    }
+}
 
 pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     let settings = app.state::<AppState>().settings.lock().unwrap().clone();
@@ -124,6 +145,9 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     });
 
     apply_dock(app.handle(), settings.show_in_dock);
+    if settings.notifications {
+        request_notification_permission();
+    }
     Ok(())
 }
 
@@ -240,10 +264,8 @@ pub fn on_status(app: &AppHandle, status: &Status) {
     let _ = d.toggle.set_text(toggle);
     let _ = d.identity.set_enabled(key == "connected");
     let _ = d.exit_menu.set_enabled(key == "disconnected" || key == "error");
-    if let Ok(img) = Image::from_bytes(icon) {
-        let _ = d.tray.set_icon(Some(img));
-        let _ = d.tray.set_icon_as_template(true);
-    }
+    let _ = icon;
+    refresh_icon(app);
     let _ = d.tray.set_tooltip(Some(tip));
 
     // Notify on transitions only (progress updates arrive many times a second).
@@ -279,8 +301,89 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) {
 
 /// A notification in reply to something the user just asked for from the menu.
 fn notify_always(app: &AppHandle, title: &str, body: &str) {
+    // macOS: the plugin uses the deprecated NSUserNotificationCenter, which recent macOS
+    // versions silently ignore. Use UNUserNotificationCenter instead.
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        mac_notify::show(title, body);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Err(e) = app.notification().builder().title(title).body(body).show() {
         tracing::warn!("notification failed: {e}");
+    }
+}
+
+/// Ask macOS for permission to show notifications (prompts once; later calls are silent).
+pub fn request_notification_permission() {
+    #[cfg(target_os = "macos")]
+    mac_notify::request_permission();
+}
+
+#[cfg(target_os = "macos")]
+mod mac_notify {
+    use block2::RcBlock;
+    use objc2::runtime::Bool;
+    use objc2_foundation::{NSError, NSString};
+    use objc2_user_notifications::{
+        UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest, UNNotificationSound,
+        UNUserNotificationCenter,
+    };
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+    /// Set once macOS grants Ondu notification permission. Apps that aren't signed with an
+    /// Apple Developer ID are refused ("Notifications are not allowed for this application");
+    /// those notifications go through AppleScript's `display notification` instead.
+    static ALLOWED: AtomicBool = AtomicBool::new(false);
+
+    pub fn request_permission() {
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        let done = RcBlock::new(|granted: Bool, err: *mut NSError| {
+            if let Some(err) = unsafe { err.as_ref() } {
+                tracing::info!("notification permission: {} (using AppleScript notifications)", err.localizedDescription());
+            } else {
+                tracing::info!("notification permission granted: {}", granted.as_bool());
+                ALLOWED.store(granted.as_bool(), Ordering::SeqCst);
+            }
+        });
+        center.requestAuthorizationWithOptions_completionHandler(
+            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+            &done,
+        );
+    }
+
+    pub fn show(title: &str, body: &str) {
+        if !ALLOWED.load(Ordering::SeqCst) {
+            return show_applescript(title, body);
+        }
+        static N: AtomicU64 = AtomicU64::new(0);
+        let content = UNMutableNotificationContent::new();
+        content.setTitle(&NSString::from_str(title));
+        content.setBody(&NSString::from_str(body));
+        content.setSound(Some(&UNNotificationSound::defaultSound()));
+        let id = NSString::from_str(&format!("ondu-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
+        let done = RcBlock::new(|err: *mut NSError| {
+            if let Some(err) = unsafe { err.as_ref() } {
+                tracing::warn!("notification failed: {}", err.localizedDescription());
+            }
+        });
+        UNUserNotificationCenter::currentNotificationCenter()
+            .addNotificationRequest_withCompletionHandler(&request, Some(&done));
+    }
+
+    fn show_applescript(title: &str, body: &str) {
+        let q = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+        let script = format!("display notification \"{}\" with title \"Ondu\" subtitle \"{}\"", q(body), q(title));
+        std::thread::spawn(move || {
+            match std::process::Command::new("/usr/bin/osascript").args(["-e", &script]).output() {
+                Ok(o) if !o.status.success() => {
+                    tracing::warn!("notification failed: {}", String::from_utf8_lossy(&o.stderr).trim())
+                }
+                Err(e) => tracing::warn!("notification failed: {e}"),
+                _ => {}
+            }
+        });
     }
 }
 
@@ -291,6 +394,9 @@ pub fn apply_settings(app: &AppHandle, old: &Settings, new: &Settings) -> Result
         let al = app.autolaunch();
         let r = if new.launch_at_login { al.enable() } else { al.disable() };
         r.map_err(|e| format!("couldn't change launch at login: {e}"))?;
+    }
+    if !old.notifications && new.notifications {
+        request_notification_permission();
     }
     if old.show_in_dock != new.show_in_dock {
         apply_dock(app, new.show_in_dock);
@@ -340,6 +446,7 @@ pub async fn check_for_update(app: &AppHandle) -> Result<Option<UpdateInfo>, Str
     let d = app.state::<Desktop>();
     let was = d.available.lock().unwrap().clone();
     *d.available.lock().unwrap() = info.clone();
+    refresh_icon(app);
     match &info {
         Some(i) => {
             let _ = d.update.set_text(format!("Update to {}…", i.version));
@@ -406,8 +513,10 @@ pub fn spawn_update_checks(app: AppHandle) {
             if !app.state::<AppState>().settings.lock().unwrap().auto_update {
                 break;
             }
-            if let Err(e) = check_for_update(&app).await {
-                tracing::info!("update check failed: {e}");
+            match check_for_update(&app).await {
+                Ok(Some(info)) => prompt_update(&app, &info),
+                Ok(None) => {}
+                Err(e) => tracing::info!("update check failed: {e}"),
             }
             tokio::time::sleep(Duration::from_secs(6 * 60 * 60)).await;
         }
@@ -520,4 +629,46 @@ mod macos_install {
             Err(format!("couldn't install the update: {}", String::from_utf8_lossy(&out.stderr).trim()))
         }
     }
+}
+
+/// Ask once per version, in a native dialog, whether to install a new version now. Unlike
+/// notifications this needs no permission, so it works for apps without an Apple Developer ID.
+fn prompt_update(app: &AppHandle, info: &UpdateInfo) {
+    use std::sync::Mutex;
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    static PROMPTED: Mutex<Option<String>> = Mutex::new(None);
+    {
+        let mut last = PROMPTED.lock().unwrap();
+        if last.as_deref() == Some(info.version.as_str()) {
+            return;
+        }
+        *last = Some(info.version.clone());
+    }
+    let current = app.package_info().version.to_string();
+    let handle = app.clone();
+    // A background app's dialog can stay invisible on macOS, so bring the window forward
+    // (it shows the update banner too) and attach the dialog to it as a sheet.
+    show_window(app);
+    let _ = app.emit("open-update", ());
+    let mut dialog = app.dialog().message(format!(
+            "Ondu {} is available. You have {current}.\n\nInstalling takes a few seconds and restarts Ondu. If you're connected, you'll be reconnected after the restart only if \"Connect when Ondu opens\" is on.",
+            info.version
+    ));
+    if let Some(w) = app.get_webview_window("main") {
+        dialog = dialog.parent(&w);
+    }
+    dialog
+        .title("Update available")
+        .kind(MessageDialogKind::Info)
+        .buttons(MessageDialogButtons::OkCancelCustom("Install & Restart".into(), "Later".into()))
+        .show(move |install| {
+            if install {
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = install_update(&handle).await {
+                        tracing::warn!("update failed: {e}");
+                        let _ = handle.emit("update-error", e);
+                    }
+                });
+            }
+        });
 }

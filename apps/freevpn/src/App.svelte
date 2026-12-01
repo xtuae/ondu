@@ -72,6 +72,10 @@
       await api.on("open-update", () => (showSettings = false));
       await api.on<UpdateInfo>("update-available", (u) => (update = u));
       await api.on<number>("update-progress", (p) => (updating = p));
+      await api.on<string>("update-error", (e) => {
+        updating = null;
+        flash(`Update failed: ${e}`);
+      });
       await api.on("settings-changed", async () => (settings = (await api.snapshot()).settings));
       unrevoke = await api.onVpnRevoked(() => api.disconnect());
     })();
