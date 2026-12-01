@@ -304,3 +304,11 @@ kbd { font: inherit; color: var(--ink-2); }
 .qa details p:last-child { margin-bottom: 24px; }
 .qa b { color: var(--ink); }
 .qa i { font-style: normal; font-weight: 600; color: var(--ink); }
+
+/* Android download */
+.btn-android { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; margin-top: 6px; padding: 11px 20px 11px 16px; }
+.btn-android svg { width: 20px; height: 20px; fill: currentColor; }
+.btn-android span { font-size: .72rem; color: var(--ink-2); }
+.btn-android:hover span { color: inherit; }
+.plat .ok a { color: inherit; }
+.android-install { padding-top: 70px !important; }

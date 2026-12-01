@@ -58,9 +58,13 @@ mod imp {
     pub fn enable(addr: SocketAddr) -> Result<()> {
         let (host, port) = (addr.ip().to_string(), addr.port().to_string());
         let mut cmds = Vec::new();
+        // Our port speaks SOCKS5 and HTTP, so set all three: apps that only read the HTTP/HTTPS
+        // proxy settings (many do) go through Tor too.
         for s in services()? {
-            cmds.push(vec!["-setsocksfirewallproxy".to_string(), s.clone(), host.clone(), port.clone()]);
-            cmds.push(vec!["-setsocksfirewallproxystate".to_string(), s, "on".to_string()]);
+            for (set, state) in KINDS {
+                cmds.push(vec![set.to_string(), s.clone(), host.clone(), port.clone()]);
+                cmds.push(vec![state.to_string(), s.clone(), "on".to_string()]);
+            }
         }
         apply(cmds)
     }
@@ -68,7 +72,7 @@ mod imp {
     pub fn disable() -> Result<()> {
         let cmds = services()?
             .into_iter()
-            .map(|s| vec!["-setsocksfirewallproxystate".to_string(), s, "off".to_string()])
+            .flat_map(|s| KINDS.iter().map(move |(_, state)| vec![state.to_string(), s.clone(), "off".to_string()]))
             .collect();
         apply(cmds)
     }
@@ -188,19 +192,30 @@ mod imp {
     }
 
     const NETWORKSETUP: &str = "/usr/sbin/networksetup";
+    /// (set address, set on/off) for SOCKS, HTTP and HTTPS proxies.
+    const KINDS: [(&str, &str); 3] = [
+        ("-setsocksfirewallproxy", "-setsocksfirewallproxystate"),
+        ("-setwebproxy", "-setwebproxystate"),
+        ("-setsecurewebproxy", "-setsecurewebproxystate"),
+    ];
     const SUDOERS_FILE: &str = "/etc/sudoers.d/ondu";
 
-    /// A sudoers rule letting only the current user run only the two SOCKS-proxy commands
-    /// without a password. Nothing else is granted.
+    /// A sudoers rule letting only the current user run only the proxy commands above (SOCKS,
+    /// HTTP, HTTPS: set address and on/off) without a password. Nothing else is granted.
     fn sudoers_rule() -> Option<[String; 2]> {
         let user = std::env::var("USER").ok()?;
         if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
             return None;
         }
         Some([
-            "# Ondu: switch the macOS SOCKS proxy without asking for a password each time.".to_string(),
+            "# Ondu: switch the macOS proxy settings without asking for a password each time.".to_string(),
             format!(
-                "{user} ALL=(root) NOPASSWD: {NETWORKSETUP} -setsocksfirewallproxy *, {NETWORKSETUP} -setsocksfirewallproxystate *"
+                "{user} ALL=(root) NOPASSWD: {}",
+                KINDS
+                    .iter()
+                    .flat_map(|(a, b)| [format!("{NETWORKSETUP} {a} *"), format!("{NETWORKSETUP} {b} *")])
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
         ])
     }
