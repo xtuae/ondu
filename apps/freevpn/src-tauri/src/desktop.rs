@@ -368,8 +368,10 @@ pub async fn install_update(app: &AppHandle) -> Result<(), String> {
     let _ = app.emit("update-progress", 0.0);
     let total = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let handle = app.clone();
-    update
-        .download_and_install(
+    // `download` checks the signature against the public key built into the app before
+    // returning the bytes; nothing unsigned gets this far.
+    let bytes = update
+        .download(
             move |chunk, len| {
                 let got = total.fetch_add(chunk as u64, std::sync::atomic::Ordering::Relaxed) + chunk as u64;
                 if let Some(len) = len.filter(|l| *l > 0) {
@@ -380,6 +382,12 @@ pub async fn install_update(app: &AppHandle) -> Result<(), String> {
         )
         .await
         .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    tokio::task::spawn_blocking(move || macos_install::install(&bytes))
+        .await
+        .map_err(|e| e.to_string())??;
+    #[cfg(not(target_os = "macos"))]
+    update.install(bytes).map_err(|e| e.to_string())?;
     // Restore the OS proxy before the old process goes away.
     shutdown(app).await;
     app.restart();
@@ -405,4 +413,111 @@ pub fn spawn_update_checks(app: AppHandle) {
         }
         RUNNING.store(false, Ordering::SeqCst);
     });
+}
+
+/// Install a verified update over the running .app on macOS.
+///
+/// The updater plugin (2.12) unpacks into the system temp folder and then `rename`s the app into
+/// place, which fails with "Cross-device link" when Ondu lives on another disk (an external
+/// drive, a second volume). Here the update is unpacked next to the app, so the swap is a rename
+/// on one disk; if that folder isn't writable, the move happens behind the macOS admin prompt.
+#[cfg(target_os = "macos")]
+mod macos_install {
+    use std::path::{Path, PathBuf};
+
+    pub fn install(tar_gz: &[u8]) -> Result<(), String> {
+        let app = current_app()?;
+        let dir = app.parent().ok_or("app has no parent folder")?;
+        let staging = dir.join(format!(".ondu-update-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&staging);
+        match std::fs::create_dir(&staging) {
+            Ok(()) => {
+                let r = swap_in_place(tar_gz, &app, &staging);
+                let _ = std::fs::remove_dir_all(&staging);
+                r
+            }
+            // Can't write next to the app (e.g. /Applications without admin rights).
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => with_admin(tar_gz, &app),
+            Err(e) => Err(format!("couldn't prepare the update: {e}")),
+        }?;
+        let _ = std::process::Command::new("/usr/bin/touch").arg(&app).status();
+        Ok(())
+    }
+
+    /// The running bundle: …/Ondu.app/Contents/MacOS/<exe>.
+    fn current_app() -> Result<PathBuf, String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let app = exe.ancestors().nth(3).ok_or("unexpected app layout")?.to_path_buf();
+        if app.extension().and_then(|e| e.to_str()) != Some("app") {
+            return Err(format!("not running from an .app bundle ({})", app.display()));
+        }
+        Ok(app)
+    }
+
+    /// Unpack the archive's single top-level `X.app/` into `into` (without that first component).
+    fn unpack(tar_gz: &[u8], into: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(into).map_err(|e| e.to_string())?;
+        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(tar_gz));
+        for entry in archive.entries().map_err(|e| e.to_string())? {
+            let mut entry = entry.map_err(|e| e.to_string())?;
+            let rel: PathBuf = entry.path().map_err(|e| e.to_string())?.iter().skip(1).collect();
+            if rel.as_os_str().is_empty() {
+                continue;
+            }
+            let target = into.join(&rel);
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            entry.unpack(&target).map_err(|e| format!("couldn't unpack the update: {e}"))?;
+        }
+        Ok(())
+    }
+
+    fn swap_in_place(tar_gz: &[u8], app: &Path, staging: &Path) -> Result<(), String> {
+        let new_app = staging.join("new.app");
+        let old_app = staging.join("old.app");
+        unpack(tar_gz, &new_app)?;
+        match std::fs::rename(app, &old_app) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                return with_admin_from(&new_app, app);
+            }
+            Err(e) => return Err(format!("couldn't move the current app aside: {e}")),
+        }
+        if let Err(e) = std::fs::rename(&new_app, app) {
+            // Put the old version back so Ondu still opens.
+            let _ = std::fs::rename(&old_app, app);
+            return Err(format!("couldn't move the new app into place: {e}"));
+        }
+        Ok(())
+    }
+
+    fn with_admin(tar_gz: &[u8], app: &Path) -> Result<(), String> {
+        let tmp = std::env::temp_dir().join(format!("ondu-update-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let new_app = tmp.join("new.app");
+        unpack(tar_gz, &new_app)?;
+        let r = with_admin_from(&new_app, app);
+        let _ = std::fs::remove_dir_all(&tmp);
+        r
+    }
+
+    /// `mv` copies across disks when it has to, unlike rename().
+    fn with_admin_from(new_app: &Path, app: &Path) -> Result<(), String> {
+        let q = |p: &Path| format!("'{}'", p.display().to_string().replace('\'', "'\\''"));
+        let script = format!("/bin/rm -rf {app} && /bin/mv -f {new} {app}", app = q(app), new = q(new_app));
+        let apple = format!(
+            "do shell script \"{}\" with prompt \"Ondu needs your password to install its update.\" with administrator privileges",
+            script.replace('\\', "\\\\").replace('"', "\\\"")
+        );
+        let out = std::process::Command::new("/usr/bin/osascript")
+            .args(["-e", &apple])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(format!("couldn't install the update: {}", String::from_utf8_lossy(&out.stderr).trim()))
+        }
+    }
 }

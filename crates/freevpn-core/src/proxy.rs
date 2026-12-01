@@ -2,10 +2,16 @@
 //!
 //! Every accepted connection is forwarded over Tor via [`TorClient::connect`]. Host names
 //! are passed to the Tor exit unresolved, so DNS never touches the local network.
+//!
+//! Exception: destinations on this machine or the local network (localhost, loopback and
+//! private/link-local addresses) are connected directly. They never leave the device or LAN,
+//! Tor can't reach them anyway, and apps that send everything to the system proxy (dev
+//! servers on localhost, printers, router pages) would otherwise break while connected.
 
 use crate::stats::{Counted, Counters};
 use arti_client::{DataStream, ErrorKind, HasKind, IntoTorAddr, StreamPrefs, TorClient};
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
@@ -23,6 +29,52 @@ impl Tor {
     pub async fn connect<A: IntoTorAddr>(&self, target: A) -> arti_client::Result<DataStream> {
         self.client.connect_with_prefs(target, &self.prefs).await
     }
+}
+
+/// Either a Tor stream or, for local destinations, a direct TCP connection.
+trait Upstream: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Upstream for T {}
+type Stream = Pin<Box<dyn Upstream>>;
+
+/// True for destinations that stay on this machine or the local network.
+fn is_local(host: &str) -> bool {
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    if h == "localhost" || h.ends_with(".localhost") {
+        return true;
+    }
+    match h.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified(),
+        Ok(IpAddr::V6(ip)) => {
+            let seg0 = ip.segments()[0];
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || (seg0 & 0xfe00) == 0xfc00 // unique local fc00::/7
+                || (seg0 & 0xffc0) == 0xfe80 // link-local fe80::/10
+                || ip.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback() || v4.is_private())
+        }
+        Err(_) => false,
+    }
+}
+
+/// Open a stream to `host:port`: directly for local destinations, otherwise over Tor.
+/// The error carries a SOCKS5 reply code.
+async fn open(client: &Tor, host: &str, port: u16) -> Result<Stream, (u8, String)> {
+    if is_local(host) {
+        let target = if host.eq_ignore_ascii_case("localhost") || host.to_ascii_lowercase().ends_with(".localhost") {
+            "127.0.0.1"
+        } else {
+            host.trim_start_matches('[').trim_end_matches(']')
+        };
+        return TcpStream::connect((target, port))
+            .await
+            .map(|s| Box::pin(s) as Stream)
+            .map_err(|e| (0x05, format!("local connect to {host}:{port} failed: {e}")));
+    }
+    client
+        .connect((host, port))
+        .await
+        .map(|s| Box::pin(s) as Stream)
+        .map_err(|e| (socks_error_code(&e), format!("tor connect to {host}:{port} failed: {e}")))
 }
 
 /// The Tor client currently used for new streams. Swapped on "new identity".
@@ -134,16 +186,14 @@ async fn socks5<S: AsyncRead + AsyncWrite + Unpin>(mut sock: S, client: &Tor) ->
         return Err(std::io::Error::other(format!("unsupported SOCKS command {cmd}")));
     }
 
-    match client.connect((host.as_str(), port)).await {
+    match open(client, &host, port).await {
         Ok(mut stream) => {
             socks_reply(&mut sock, 0x00).await?;
             pipe(&mut sock, &mut stream).await
         }
-        Err(e) => {
-            socks_reply(&mut sock, socks_error_code(&e)).await?;
-            Err(std::io::Error::other(format!(
-                "tor connect to {host}:{port} failed: {e}"
-            )))
+        Err((code, msg)) => {
+            socks_reply(&mut sock, code).await?;
+            Err(std::io::Error::other(msg))
         }
     }
 }
@@ -200,7 +250,7 @@ async fn http<S: AsyncRead + AsyncWrite + Unpin>(mut sock: S, first: u8, client:
             sock.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await?;
             return Err(std::io::Error::other("bad CONNECT target"));
         };
-        return match client.connect((host.as_str(), port)).await {
+        return match open(client, &host, port).await {
             Ok(mut stream) => {
                 sock.write_all(b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: Ondu\r\n\r\n")
                     .await?;
@@ -209,10 +259,10 @@ async fn http<S: AsyncRead + AsyncWrite + Unpin>(mut sock: S, first: u8, client:
                 }
                 pipe(&mut sock, &mut stream).await
             }
-            Err(e) => {
+            Err((_, msg)) => {
                 sock.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
                     .await?;
-                Err(std::io::Error::other(format!("tor connect to {target} failed: {e}")))
+                Err(std::io::Error::other(msg))
             }
         };
     }
@@ -248,17 +298,17 @@ async fn http<S: AsyncRead + AsyncWrite + Unpin>(mut sock: S, first: u8, client:
     // One upstream host per client connection keeps the forwarding logic trivial.
     out.push_str("Connection: close\r\n\r\n");
 
-    match client.connect((host.as_str(), port)).await {
+    match open(client, &host, port).await {
         Ok(mut stream) => {
             stream.write_all(out.as_bytes()).await?;
             stream.write_all(&body).await?;
             stream.flush().await?;
             pipe(&mut sock, &mut stream).await
         }
-        Err(e) => {
+        Err((_, msg)) => {
             sock.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
                 .await?;
-            Err(std::io::Error::other(format!("tor connect to {authority} failed: {e}")))
+            Err(std::io::Error::other(msg))
         }
     }
 }
@@ -288,7 +338,7 @@ fn split_host_port(s: &str, default_port: u16) -> Option<(String, u16)> {
     }
 }
 
-async fn pipe<S: AsyncRead + AsyncWrite + Unpin>(sock: &mut S, stream: &mut DataStream) -> std::io::Result<()> {
+async fn pipe<S: AsyncRead + AsyncWrite + Unpin>(sock: &mut S, stream: &mut Stream) -> std::io::Result<()> {
     stream.flush().await?;
     match copy_bidirectional(sock, stream).await {
         Ok(_) => Ok(()),
@@ -299,7 +349,18 @@ async fn pipe<S: AsyncRead + AsyncWrite + Unpin>(sock: &mut S, stream: &mut Data
 
 #[cfg(test)]
 mod tests {
-    use super::split_host_port;
+    use super::{is_local, split_host_port};
+
+    #[test]
+    fn local_destinations_skip_tor() {
+        for h in ["localhost", "LOCALHOST.", "app.localhost", "127.0.0.1", "127.8.9.10", "::1", "[::1]", "10.0.0.5",
+                  "172.16.4.1", "192.168.1.1", "169.254.1.1", "fd00::1", "fe80::1"] {
+            assert!(is_local(h), "{h} should be local");
+        }
+        for h in ["example.com", "8.8.8.8", "2606:4700::1111", "172.32.0.1", "localhost.example.com", "x.onion"] {
+            assert!(!is_local(h), "{h} should go through Tor");
+        }
+    }
 
     #[test]
     fn host_port_parsing() {
