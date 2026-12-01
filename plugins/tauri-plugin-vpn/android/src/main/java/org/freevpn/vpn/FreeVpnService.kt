@@ -26,12 +26,13 @@ class FreeVpnService : VpnService() {
         @Volatile private var pending: ((Int?, String?) -> Unit)? = null
         @Volatile var onRevoked: (() -> Unit)? = null
 
-        fun start(context: Context, mtu: Int, session: String, callback: (Int?, String?) -> Unit) {
+        fun start(context: Context, mtu: Int, session: String, bypass: ArrayList<String>, callback: (Int?, String?) -> Unit) {
             pending = callback
             val intent = Intent(context, FreeVpnService::class.java)
                 .setAction(ACTION_START)
                 .putExtra("mtu", mtu)
                 .putExtra("session", session)
+                .putStringArrayListExtra("bypass", bypass)
             context.startService(intent)
         }
 
@@ -42,13 +43,17 @@ class FreeVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> establish(intent.getIntExtra("mtu", 1500), intent.getStringExtra("session") ?: "FreeVPN")
+            ACTION_START -> establish(
+                intent.getIntExtra("mtu", 1500),
+                intent.getStringExtra("session") ?: "Ondu",
+                intent.getStringArrayListExtra("bypass") ?: arrayListOf(),
+            )
             ACTION_STOP -> stopSelf()
         }
         return START_NOT_STICKY
     }
 
-    private fun establish(mtu: Int, session: String) {
+    private fun establish(mtu: Int, session: String, bypass: List<String>) {
         val callback = pending
         pending = null
         try {
@@ -63,6 +68,15 @@ class FreeVpnService : VpnService() {
                 // Tor's own connections to relays must bypass the tunnel.
                 .addDisallowedApplication(packageName)
                 .setBlocking(false)
+            // Apps the user chose to keep off Tor (calls need UDP, which Tor can't carry).
+            for (pkg in bypass) {
+                if (pkg == packageName) continue
+                try {
+                    builder.addDisallowedApplication(pkg)
+                } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
+                    Log.i(TAG, "skip-Tor app not installed: $pkg")
+                }
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)
             }

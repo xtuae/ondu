@@ -19,6 +19,15 @@ export interface Settings {
   connectOnLaunch: boolean;
   showInDock: boolean;
   autoUpdate: boolean;
+  /** Android: package names of apps that skip Tor so calls work. */
+  callApps: string[];
+  /** Android: call relay "IP:port" that carries voice/video calls (UDP) through Tor. */
+  callRelay: string | null;
+}
+
+export interface CallApp {
+  package: string;
+  name: string;
 }
 
 export interface IpInfo {
@@ -75,6 +84,9 @@ export const api = {
   installUpdate: () => invoke<void>("install_update"),
   openLink: (url: string) => invoke<void>("open_link", { url }),
   myIp: () => invoke<IpInfo>("my_ip"),
+  callApps: () => invoke<CallApp[]>("call_apps"),
+  /** Resolves to the round-trip time in ms. */
+  testRelay: (address: string) => invoke<number>("test_relay", { address }),
   on: <T,>(event: string, cb: (payload: T) => void): Promise<UnlistenFn> => listen<T>(event, (e) => cb(e.payload)),
   onStatus: (cb: (s: Status) => void): Promise<UnlistenFn> => listen<Status>("status", (e) => cb(e.payload)),
   /** Android: the user turned the VPN off in system settings. */

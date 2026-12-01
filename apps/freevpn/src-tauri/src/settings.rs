@@ -22,6 +22,11 @@ pub struct Settings {
     pub show_in_dock: bool,
     /// Desktop: check for and offer signed updates automatically.
     pub auto_update: bool,
+    /// Android: apps (package names) that skip Tor entirely. Not shown in the UI yet: where
+    /// calls are blocked (e.g. the UAE) skipping Tor makes them fail; use `call_relay`.
+    pub call_apps: Vec<String>,
+    /// Android: call relay ("IP:port") that carries UDP (voice and video calls) through Tor.
+    pub call_relay: Option<String>,
 }
 
 impl Default for Settings {
@@ -36,6 +41,8 @@ impl Default for Settings {
             connect_on_launch: false,
             show_in_dock: true,
             auto_update: true,
+            call_apps: Vec::new(),
+            call_relay: None,
         }
     }
 }

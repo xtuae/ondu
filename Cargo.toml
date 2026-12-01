@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.5"
+version = "0.2.6"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/xtuae/ondu"
@@ -19,7 +19,7 @@ freevpn-core = { path = "crates/freevpn-core" }
 tauri-plugin-vpn = { path = "plugins/tauri-plugin-vpn" }
 arti-client = { version = "0.48", default-features = false, features = ["tokio", "rustls", "compression", "onion-service-client", "static-sqlite", "bridge-client", "pt-client", "geoip"] }
 tor-rtcompat = { version = "0.48", default-features = false, features = ["tokio", "rustls"] }
-tun2proxy = { version = "0.8", default-features = false }
+tun2proxy = { version = "0.8", default-features = false, features = ["udpgw"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"] }
 tokio-util = "0.7"
 serde = { version = "1", features = ["derive"] }

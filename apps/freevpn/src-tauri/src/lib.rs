@@ -157,6 +157,72 @@ async fn my_ip(state: State<'_, AppState>) -> Result<freevpn_core::ip::IpInfo, S
     freevpn_core::ip::lookup(via).await.map_err(|e| e.to_string())
 }
 
+/// Check that a call relay ("IP:port") answers through Tor. Needs Ondu to be connected.
+#[tauri::command]
+async fn test_relay(state: State<'_, AppState>, address: String) -> Result<u64, String> {
+    let addr: SocketAddr = address
+        .trim()
+        .parse()
+        .map_err(|_| "Enter the relay as IP:port, for example 203.0.113.7:443".to_string())?;
+    let took = state
+        .engine
+        .probe(&addr.ip().to_string(), addr.port())
+        .await
+        .map_err(|e| match e {
+            freevpn_core::Error::NotRunning => "Connect first: the relay is tested through Tor".to_string(),
+            e => e.to_string(),
+        })?;
+    Ok(took.as_millis() as u64)
+}
+
+/// Call apps the user can let skip Tor on Android. Tor carries only TCP, so live voice and
+/// video (UDP) can't go through it. Keep in sync with <queries> in the vpn plugin's manifest.
+const CALL_APPS: &[(&str, &str)] = &[
+    ("com.whatsapp", "WhatsApp"),
+    ("com.whatsapp.w4b", "WhatsApp Business"),
+    ("org.telegram.messenger", "Telegram"),
+    ("org.thoughtcrime.securesms", "Signal"),
+    ("com.google.android.apps.tachyon", "Google Meet"),
+    ("us.zoom.videomeetings", "Zoom"),
+    ("com.facebook.orca", "Messenger"),
+    ("com.microsoft.teams", "Microsoft Teams"),
+    ("com.viber.voip", "Viber"),
+    ("com.discord", "Discord"),
+    ("im.thebot.messenger", "BOTIM"),
+    ("com.imo.android.imoim", "imo"),
+    ("jp.naver.line.android", "LINE"),
+];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CallApp {
+    package: &'static str,
+    name: &'static str,
+}
+
+/// The known call apps installed on this device (Android). Empty elsewhere.
+#[tauri::command]
+fn call_apps(app: AppHandle) -> Vec<CallApp> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_vpn::VpnExt;
+        let installed = app
+            .vpn()
+            .installed(CALL_APPS.iter().map(|(p, _)| p.to_string()).collect())
+            .unwrap_or_default();
+        CALL_APPS
+            .iter()
+            .filter(|(p, _)| installed.iter().any(|i| i == p))
+            .map(|(package, name)| CallApp { package, name })
+            .collect()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, CALL_APPS);
+        Vec::new()
+    }
+}
+
 /// Open one of Ondu's own links (website, releases, source) or the Tor Project's in the
 /// system browser. Anything else is refused.
 #[tauri::command]
@@ -219,11 +285,14 @@ async fn after_connect(app: &AppHandle, state: &AppState, _settings: &Settings) 
         .start(StartRequest {
             mtu: TUN_MTU,
             session_name: "Ondu (Tor)".into(),
+            bypass_apps: _settings.call_apps.clone(),
         })
         .map_err(|e| e.to_string())?;
+    // An invalid relay address is ignored here; the Settings screen validates it.
+    let relay = _settings.call_relay.as_deref().and_then(|r| r.trim().parse::<SocketAddr>().ok());
     state
         .engine
-        .attach_tun_fd(resp.fd, TUN_MTU)
+        .attach_tun_fd(resp.fd, TUN_MTU, relay)
         .await
         .map(|()| None)
         .map_err(|e| e.to_string())
@@ -420,7 +489,9 @@ pub fn run() {
             check_update,
             install_update,
             open_link,
-            my_ip
+            my_ip,
+            call_apps,
+            test_relay
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ondu")

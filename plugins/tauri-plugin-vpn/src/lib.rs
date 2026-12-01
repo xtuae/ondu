@@ -32,6 +32,18 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct StartRequest {
     pub mtu: u16,
     pub session_name: String,
+    /// Package names that skip the tunnel (their traffic, including UDP, goes direct).
+    pub bypass_apps: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct InstalledRequest {
+    packages: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct InstalledResponse {
+    installed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -77,6 +89,22 @@ impl<R: Runtime> Vpn<R> {
         #[cfg(not(mobile))]
         {
             let _ = req;
+            Err(Error::Unsupported)
+        }
+    }
+
+    /// Which of `packages` are installed. Only packages declared under `<queries>` in the
+    /// plugin's manifest can be seen.
+    pub fn installed(&self, packages: Vec<String>) -> Result<Vec<String>> {
+        #[cfg(mobile)]
+        {
+            let r: InstalledResponse = self.handle.run_mobile_plugin("installed", InstalledRequest { packages })?;
+            Ok(r.installed)
+        }
+        #[cfg(not(mobile))]
+        {
+            let _ = InstalledRequest { packages };
+            let _ = |r: InstalledResponse| r.installed;
             Err(Error::Unsupported)
         }
     }

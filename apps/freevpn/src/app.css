@@ -180,3 +180,12 @@ footer { text-align: center; font-size: 0.75rem; color: var(--muted); padding-to
 .ip.exposed .ip-sub { color: var(--danger); }
 .ip .icon svg { width: 20px; height: 20px; fill: var(--muted); }
 .ip-ask { align-self: center; }
+
+/* Calls */
+.group-text { margin: 4px 0 2px; font-size: 0.85rem; color: var(--muted); }
+.group input[type="text"] {
+  font: 0.9rem ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text);
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; width: 100%;
+}
+.relay-ok { color: var(--ok); }
+.relay-bad { color: var(--danger); }

@@ -22,6 +22,9 @@
   let ipInfo = $state<IpInfo | null>(null);
   let ipLoading = $state(false);
   let ipError = $state<string | null>(null);
+  let relayText = $state("");
+  let relayStatus = $state<{ ok: boolean; text: string } | null>(null);
+  let relayTesting = $state(false);
 
   const isDesktop = $derived(!fullTunnel);
   const connected = $derived(status.state === "connected");
@@ -66,6 +69,7 @@
       version = snap.version;
       update = snap.update;
       bridgeText = snap.settings.route.bridgeLines.join("\n");
+      relayText = snap.settings.callRelay ?? "";
       unlisten = await api.onStatus((s) => (status = s));
       // Menu bar → app.
       await api.on("open-settings", () => (showSettings = true));
@@ -150,6 +154,28 @@
       error = String(e);
     } finally {
       loadingRegions = false;
+    }
+  }
+
+  async function saveRelay() {
+    if (!settings) return;
+    const v = relayText.trim();
+    settings.callRelay = v === "" ? null : v;
+    relayStatus = null;
+    await persist();
+    if (v && connected) relayStatus = { ok: true, text: "Saved. Reconnect to start using it." };
+  }
+
+  async function testRelay() {
+    relayTesting = true;
+    relayStatus = null;
+    try {
+      const ms = await api.testRelay(relayText);
+      relayStatus = { ok: true, text: `Reachable through Tor (${ms} ms)` };
+    } catch (e) {
+      relayStatus = { ok: false, text: String(e) };
+    } finally {
+      relayTesting = false;
     }
   }
 
@@ -369,6 +395,23 @@
             <input type="checkbox" checked={settings.connectOnLaunch} onchange={(e) => setFlag("connectOnLaunch", e.currentTarget.checked)} /></label>
           <label class="row"><span>Notifications</span>
             <input type="checkbox" checked={settings.notifications} onchange={(e) => setFlag("notifications", e.currentTarget.checked)} /></label>
+        </div>
+      {/if}
+
+      {#if !isDesktop}
+        <div class="group">
+          <h3>Calls</h3>
+          <p class="group-text">Voice and video calls need UDP, which Tor can't carry. A call relay carries them through Tor, so WhatsApp, Telegram and other calls work, even on networks that block calls.</p>
+          <label>
+            <span>Call relay <small>The relay's address as IP:port. Leave empty to turn calls off.</small></span>
+            <input id="call-relay" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="203.0.113.7:443" bind:value={relayText} onchange={saveRelay} />
+          </label>
+          <div class="row-plain">
+            <span class:relay-ok={relayStatus?.ok} class:relay-bad={relayStatus && !relayStatus.ok}>
+              {relayTesting ? "Testing through Tor…" : relayStatus?.text ?? "Calls go: phone → Tor → relay → call. Expect a short delay."}
+            </span>
+            <button class="link" onclick={testRelay} disabled={relayTesting || relayText.trim() === ""}>Test</button>
+          </div>
         </div>
       {/if}
 

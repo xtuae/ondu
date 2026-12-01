@@ -2217,7 +2217,7 @@ dependencies = [
 
 [[package]]
 name = "freevpn-app"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "block2",
  "flate2",
@@ -2243,7 +2243,7 @@ dependencies = [
 
 [[package]]
 name = "freevpn-cli"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "anyhow",
  "clap",
@@ -2256,7 +2256,7 @@ dependencies = [
 
 [[package]]
 name = "freevpn-core"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "arti-client",
  "futures",
@@ -6859,7 +6859,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-vpn"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "serde",
  "tauri",

@@ -276,7 +276,7 @@ impl Engine {
     /// ownership and closes it when the bridge stops. DNS is answered with fake IPs and the
     /// real names are resolved by the Tor exit, so lookups never leak.
     #[cfg(all(unix, feature = "tun"))]
-    pub async fn attach_tun_fd(&self, fd: i32, mtu: u16) -> Result<()> {
+    pub async fn attach_tun_fd(&self, fd: i32, mtu: u16, call_relay: Option<SocketAddr>) -> Result<()> {
         let mut running = self.running.lock().await;
         let r = running.as_mut().ok_or(Error::NotRunning)?;
         if r.client.is_none() {
@@ -288,12 +288,29 @@ impl Engine {
         let token = r.shutdown.child_token();
         r.tun = Some(token.clone());
         let proxy_addr = r.proxy_addr;
-        tokio::spawn(crate::tun::run_fd(fd, mtu, proxy_addr, token));
+        tokio::spawn(crate::tun::run_fd(fd, mtu, proxy_addr, call_relay, token));
         self.status.send_replace(Status::Connected {
             proxy_addr: proxy_addr.to_string(),
             tun: true,
         });
         Ok(())
+    }
+
+    /// Open (and close) a TCP connection to `host:port` through Tor, with the current exit
+    /// settings. Used to check that a call relay is reachable. Returns how long it took.
+    pub async fn probe(&self, host: &str, port: u16) -> Result<std::time::Duration> {
+        let client = {
+            let running = self.running.lock().await;
+            let shared = running.as_ref().and_then(|r| r.client.clone()).ok_or(Error::NotRunning)?;
+            let c = shared.read().expect("client lock poisoned").clone();
+            c
+        };
+        let t0 = std::time::Instant::now();
+        let stream = tokio::time::timeout(std::time::Duration::from_secs(45), client.connect((host, port)))
+            .await
+            .map_err(|_| Error::Other(format!("{host}:{port} didn't answer through Tor within 45 s")))??;
+        drop(stream);
+        Ok(t0.elapsed())
     }
 
     /// Stop the TUN bridge but keep Tor and the local proxy running.

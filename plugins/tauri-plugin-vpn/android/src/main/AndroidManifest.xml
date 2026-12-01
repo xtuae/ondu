@@ -8,6 +8,24 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
+    <!-- Call apps the user can let skip Tor (Settings → Calls). Android 11+ only shows
+         other apps' presence to an app that lists them here. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.thoughtcrime.securesms" />
+        <package android:name="com.google.android.apps.tachyon" />
+        <package android:name="us.zoom.videomeetings" />
+        <package android:name="com.facebook.orca" />
+        <package android:name="com.microsoft.teams" />
+        <package android:name="com.viber.voip" />
+        <package android:name="com.discord" />
+        <package android:name="im.thebot.messenger" />
+        <package android:name="com.imo.android.imoim" />
+        <package android:name="jp.naver.line.android" />
+    </queries>
+
     <application>
         <service
             android:name="org.freevpn.vpn.FreeVpnService"
