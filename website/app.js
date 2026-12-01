@@ -1,9 +1,9 @@
 // Ondu website: route diagram, live exit counts, release details. No dependencies.
 (() => {
   const REPO = "xtuae/ondu";
-  const TAG = "macos-v0.2.4";
-  const ASSET = "Ondu_0.2.4_aarch64.dmg";
-  const SHA256 = "0e89e1c15227585eaec8b2369c0cba6d92f20304300767a7faefaad700fbe95e";
+  const TAG = "macos-v0.2.5";
+  const ASSET = "Ondu_0.2.5_aarch64.dmg";
+  const SHA256 = "92b8994bb502bcc5683db47857b7b17087bc0033ea5336342d978f7c471fb9a6";
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- Route diagram ---------- */
