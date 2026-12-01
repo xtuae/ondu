@@ -7,6 +7,7 @@ use crate::{Error, Result};
 use std::net::SocketAddr;
 use std::process::Command;
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 fn run(cmd: &str, args: &[&str]) -> Result<String> {
     let out = Command::new(cmd)
         .args(args)

@@ -40,8 +40,12 @@ struct Snapshot {
 use desktop::UpdateInfo;
 #[cfg(not(desktop))]
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
     version: String,
+    notes: Option<String>,
+    /// Release page to download from (no built-in updater on this platform).
+    url: Option<String>,
 }
 
 /// Passed by the login item so Ondu starts in the menu bar without a window.
@@ -129,9 +133,46 @@ async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
     return desktop::check_for_update(&app).await;
     #[cfg(not(desktop))]
     {
-        let _ = app;
-        Ok(None)
+        // No built-in updater here: look for a newer release on GitHub (through Tor if connected).
+        let via = match app.state::<AppState>().engine.status() {
+            Status::Connected { proxy_addr, .. } => proxy_addr.parse().ok(),
+            _ => None,
+        };
+        let current = app.package_info().version.to_string();
+        let rel = freevpn_core::releases::newer_than(&current, "android-v", via)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(rel.map(|r| UpdateInfo { version: r.version, notes: r.notes, url: Some(r.url) }))
     }
+}
+
+/// The address websites see. Connected: looked up through Tor. Disconnected: looked up
+/// directly (only when the user asks), so they can see what's exposed without Ondu.
+#[tauri::command]
+async fn my_ip(state: State<'_, AppState>) -> Result<freevpn_core::ip::IpInfo, String> {
+    let via = match state.engine.status() {
+        Status::Connected { proxy_addr, .. } => Some(proxy_addr.parse().map_err(|e| format!("{e}"))?),
+        _ => None,
+    };
+    freevpn_core::ip::lookup(via).await.map_err(|e| e.to_string())
+}
+
+/// Open one of Ondu's own links (website, releases, source) or the Tor Project's in the
+/// system browser. Anything else is refused.
+#[tauri::command]
+fn open_link(app: AppHandle, url: String) -> Result<(), String> {
+    const ALLOWED: &[&str] = &[
+        "https://xtuae.github.io/ondu",
+        "https://github.com/xtuae/ondu",
+        "https://bridges.torproject.org",
+        "https://donate.torproject.org",
+        "https://snowflake.torproject.org",
+    ];
+    if !ALLOWED.iter().any(|p| url == *p || url.starts_with(&format!("{p}/"))) {
+        return Err("link not allowed".into());
+    }
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Desktop: download, verify and install the update, then restart.
@@ -264,7 +305,8 @@ pub fn run() {
 
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_vpn::init())
-        .plugin(tauri_plugin_notification::init());
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init());
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_autostart::init(
@@ -375,7 +417,9 @@ pub fn run() {
             disconnect,
             new_identity,
             check_update,
-            install_update
+            install_update,
+            open_link,
+            my_ip
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ondu")

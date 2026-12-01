@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, EXIT_GROUPS, ROUTES, formatBytes, type Region, type Settings, type Stats, type Status, type UpdateInfo } from "./lib/api";
+  import { api, EXIT_GROUPS, ROUTES, formatBytes, type Region, type Settings, type Stats, type Status, type UpdateInfo, type IpInfo } from "./lib/api";
 
   let status = $state<Status>({ state: "disconnected" });
   let stats = $state<Stats>({ bytesUp: 0, bytesDown: 0, activeConnections: 0, totalConnections: 0 });
@@ -18,6 +18,10 @@
   let update = $state<UpdateInfo | null>(null);
   let updating = $state<number | null>(null);
   let checking = $state(false);
+  let checked = $state(false);
+  let ipInfo = $state<IpInfo | null>(null);
+  let ipLoading = $state(false);
+  let ipError = $state<string | null>(null);
 
   const isDesktop = $derived(!fullTunnel);
   const connected = $derived(status.state === "connected");
@@ -145,10 +149,33 @@
     }
   }
 
+  async function checkIp() {
+    ipLoading = true;
+    ipError = null;
+    try {
+      ipInfo = await api.myIp();
+    } catch (e) {
+      ipError = String(e);
+    } finally {
+      ipLoading = false;
+    }
+  }
+
+  // Look up the IP websites see whenever we become connected; forget it when we disconnect.
+  let lastState = "";
+  $effect(() => {
+    const st = status.state;
+    if (st === lastState) return;
+    lastState = st;
+    if (st === "connected") setTimeout(checkIp, 800);
+    else if (st !== "connecting") ipInfo = null;
+  });
+
   async function newIdentity() {
     try {
       await api.newIdentity();
       flash("New Tor circuit: new connections use a new exit IP");
+      setTimeout(checkIp, 500);
     } catch (e) {
       error = String(e);
     }
@@ -170,7 +197,7 @@
     checking = true;
     try {
       update = await api.checkUpdate();
-      if (!update) flash(`Ondu ${version} is the latest version`);
+      checked = true;
     } catch (e) {
       flash(`Couldn't check for updates: ${e}`);
     } finally {
@@ -205,13 +232,17 @@
     </button>
   </header>
 
-  {#if update && isDesktop}
+  {#if update}
     <section class="update" aria-live="polite">
       <div>
         <strong>Ondu {update.version} is available</strong>
-        <span>{updating !== null ? `Downloading… ${Math.round(updating * 100)}%` : `You have ${version}. Installing restarts Ondu.`}</span>
+        <span>{updating !== null ? `Downloading… ${Math.round(updating * 100)}%` : update.url ? `You have ${version}. Download and install the new APK.` : `You have ${version}. Installing restarts Ondu.`}</span>
       </div>
-      <button onclick={installNow} disabled={updating !== null}>{updating !== null ? "Installing…" : "Install"}</button>
+      {#if update.url}
+        <button onclick={() => api.openLink(update!.url!)}>Download</button>
+      {:else}
+        <button onclick={installNow} disabled={updating !== null}>{updating !== null ? "Installing…" : "Install"}</button>
+      {/if}
     </section>
   {/if}
 
@@ -231,6 +262,27 @@
     {#if error && !(status.state === "error" && status.message === error)}<p class="error" role="alert">{error}</p>{/if}
     {#if needsBridges && !connected}<p class="hint">This route needs bridge lines. Add them in Settings.</p>{/if}
   </section>
+
+  {#if connected || ipInfo || ipLoading}
+    <section class="ip" class:exposed={ipInfo && !ipInfo.isTor} aria-live="polite">
+      <div>
+        <span class="ip-label">{connected ? "Websites see" : "Your IP (not protected)"}</span>
+        {#if ipInfo}
+          <strong>{ipInfo.ip}</strong>
+          <span class="ip-sub">{ipInfo.isTor ? `${ipInfo.country ?? "Unknown country"} · Tor exit` : "Visible to every site you visit"}</span>
+        {:else if ipError}
+          <span class="ip-sub">{ipError}</span>
+        {:else}
+          <strong class="ip-wait">Checking…</strong>
+        {/if}
+      </div>
+      <button class="icon" onclick={checkIp} disabled={ipLoading} aria-label="Check my IP again">
+        <svg viewBox="0 0 24 24"><path d="M17.7 6.3A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.8-4.2L13 11h7V4l-2.3 2.3Z" /></svg>
+      </button>
+    </section>
+  {:else if !connecting}
+    <button class="link ip-ask" onclick={checkIp}>What's my IP?</button>
+  {/if}
 
   {#if connected}
     <section class="stats">
@@ -336,12 +388,43 @@
           <h3>Updates</h3>
           <label class="row"><span>Install updates automatically<small>Signed by Ondu and checked before installing</small></span>
             <input type="checkbox" checked={settings.autoUpdate} onchange={(e) => setFlag("autoUpdate", e.currentTarget.checked)} /></label>
-          <div class="row-plain">
-            <span>Version {version}</span>
-            <button class="link" onclick={checkNow} disabled={checking}>{checking ? "Checking…" : "Check now"}</button>
-          </div>
         </div>
       {/if}
+
+      <div class="group about">
+        <h3>About</h3>
+        <div class="about-head">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7L16 2Z" /><circle cx="16" cy="15" r="5" /></svg>
+          <div>
+            <strong>Ondu</strong>
+            <span>Version {version}</span>
+          </div>
+        </div>
+        <div class="row-plain">
+          <span>
+            {#if checking}Checking for updates…
+            {:else if update}Ondu {update.version} is available
+            {:else if checked}You're on the latest version
+            {:else}Free VPN built on Tor{/if}
+          </span>
+          {#if update}
+            {#if update.url}
+              <button class="link" onclick={() => api.openLink(update!.url!)}>Download</button>
+            {:else}
+              <button class="link" onclick={installNow} disabled={updating !== null}>{updating !== null ? "Installing…" : "Install"}</button>
+            {/if}
+          {:else}
+            <button class="link" onclick={checkNow} disabled={checking}>Check for updates</button>
+          {/if}
+        </div>
+        <div class="about-links">
+          <button class="link" onclick={() => api.openLink("https://xtuae.github.io/ondu/")}>Website</button>
+          <button class="link" onclick={() => api.openLink("https://github.com/xtuae/ondu")}>Source code</button>
+          <button class="link" onclick={() => api.openLink("https://github.com/xtuae/ondu/releases")}>Release notes</button>
+          <button class="link" onclick={() => api.openLink("https://github.com/xtuae/ondu/issues")}>Report a problem</button>
+        </div>
+        <p class="note">Free software under GPL-3.0. Built with Arti, the Tor Project's Rust Tor client. Ondu isn't affiliated with the Tor Project.</p>
+      </div>
 
       <button class="secondary" onclick={() => (showSettings = false)}>Done</button>
     </section>

@@ -15,6 +15,10 @@ mod error;
 mod proxy;
 #[cfg(feature = "regions")]
 pub mod regions;
+#[cfg(feature = "regions")]
+pub mod releases;
+#[cfg(feature = "regions")]
+pub mod ip;
 pub mod routes;
 mod stats;
 pub mod sysproxy;

@@ -52,6 +52,8 @@ pub fn exit_name(code: Option<&str>) -> String {
 pub struct UpdateInfo {
     pub version: String,
     pub notes: Option<String>,
+    /// Release page (only where there's no built-in updater).
+    pub url: Option<String>,
 }
 
 pub struct Desktop {
@@ -334,7 +336,7 @@ pub async fn check_for_update(app: &AppHandle) -> Result<Option<UpdateInfo>, Str
         .check()
         .await
         .map_err(|e| e.to_string())?;
-    let info = update.map(|u| UpdateInfo { version: u.version.clone(), notes: u.body.clone() });
+    let info = update.map(|u| UpdateInfo { version: u.version.clone(), notes: u.body.clone(), url: None });
     let d = app.state::<Desktop>();
     let was = d.available.lock().unwrap().clone();
     *d.available.lock().unwrap() = info.clone();

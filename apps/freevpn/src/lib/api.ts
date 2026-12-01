@@ -21,9 +21,18 @@ export interface Settings {
   autoUpdate: boolean;
 }
 
+export interface IpInfo {
+  ip: string;
+  isTor: boolean;
+  countryCode?: string | null;
+  country?: string | null;
+}
+
 export interface UpdateInfo {
   version: string;
   notes?: string | null;
+  /** Release page to download from (Android: no built-in updater). */
+  url?: string | null;
 }
 
 export interface Region {
@@ -64,6 +73,8 @@ export const api = {
   regions: () => invoke<Region[]>("regions"),
   checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
   installUpdate: () => invoke<void>("install_update"),
+  openLink: (url: string) => invoke<void>("open_link", { url }),
+  myIp: () => invoke<IpInfo>("my_ip"),
   on: <T,>(event: string, cb: (payload: T) => void): Promise<UnlistenFn> => listen<T>(event, (e) => cb(e.payload)),
   onStatus: (cb: (s: Status) => void): Promise<UnlistenFn> => listen<Status>("status", (e) => cb(e.payload)),
   /** Android: the user turned the VPN off in system settings. */
