@@ -65,7 +65,6 @@ a:hover { color: var(--plum); }
 .top nav { display: flex; gap: 22px; font-size: .95rem; }
 .top nav a { text-decoration: none; color: var(--ink-2); }
 .top nav a:hover { color: var(--ink); }
-.top .nav-src { color: var(--ink); border-bottom: 1.5px solid var(--plum); }
 
 main > section { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 
@@ -215,7 +214,7 @@ h3 { font-size: 1.2rem; letter-spacing: -.02em; margin: 0 0 14px; }
 /* Responsive */
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; gap: 48px; padding-top: 24px !important; }
-  .top nav a:not(.nav-src) { display: none; }
+  .top nav a:not(.nav-gh) { display: none; }
   .facts { grid-template-columns: 1fr 1fr; margin: 0 24px !important; }
   .facts div:nth-child(3) { border-left: 0; padding-left: 0; }
   .facts div:nth-child(n+3) { border-top: 1px solid var(--rule); }
@@ -312,3 +311,20 @@ kbd { font: inherit; color: var(--ink-2); }
 .btn-android:hover span { color: inherit; }
 .plat .ok a { color: inherit; }
 .android-install { padding-top: 70px !important; }
+
+/* GitHub and download counts */
+.top .nav-gh {
+  display: inline-flex; align-items: center; gap: 7px; color: var(--ink); text-decoration: none;
+  border: 1.5px solid var(--ink); border-radius: 999px; padding: 5px 12px 5px 10px; font-weight: 600;
+}
+.top .nav-gh svg { width: 17px; height: 17px; fill: currentColor; }
+.top .nav-gh .stars { font-family: var(--mono); font-size: .78rem; font-weight: 500; padding-left: 7px; border-left: 1px solid var(--rule); }
+.top .nav-gh:hover { background: var(--ink); color: var(--paper); }
+.top .nav-gh:hover .stars { border-color: currentColor; }
+.dl-count { margin: 18px 0 0; color: var(--ink-2); font-size: .95rem; font-variant-numeric: tabular-nums; }
+.dl-count b { color: var(--ink); font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; }
+.dl-count span { font-family: var(--mono); font-size: .78rem; }
+.foot-gh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.foot-gh a { display: inline-flex; align-items: center; gap: 6px; }
+.foot-gh svg { width: 15px; height: 15px; fill: currentColor; }
+@media (max-width: 900px) { .top nav a.nav-gh { display: inline-flex; } }
