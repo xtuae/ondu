@@ -1,0 +1,28 @@
+[package]
+name = "freevpn-app"
+description = "Ondu desktop and mobile app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "freevpn_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+freevpn-core.workspace = true
+tauri-plugin-vpn.workspace = true
+tauri = { workspace = true, features = [] }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { workspace = true, features = ["tray-icon"] }

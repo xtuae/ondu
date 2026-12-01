@@ -1,0 +1,21 @@
+[package]
+name = "freevpn-cli"
+description = "Headless FreeVPN: run the Tor-powered proxy from a terminal or server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "freevpn"
+path = "src/main.rs"
+
+[dependencies]
+freevpn-core.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap = { version = "4", features = ["derive"] }
+directories = "6"

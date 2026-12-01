@@ -1,0 +1,29 @@
+[package]
+name = "freevpn-core"
+description = "Tor-powered VPN engine: embedded Arti client, local SOCKS5/HTTP proxy and TUN bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+arti-client.workspace = true
+tor-rtcompat.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+futures = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tun2proxy = { workspace = true, optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks", "json"], optional = true }
+serde_json = { workspace = true, optional = true }
+
+[features]
+default = ["tun", "regions"]
+# Full-device VPN mode: route a TUN device (e.g. an Android VpnService fd) through Tor.
+tun = ["dep:tun2proxy"]
+# Live exit-region ranking from the Tor Project's Onionoo relay database.
+regions = ["dep:reqwest", "dep:serde_json"]

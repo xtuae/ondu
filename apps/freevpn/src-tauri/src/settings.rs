@@ -1,0 +1,42 @@
+use freevpn_core::{DEFAULT_PROXY_PORT, RouteConfig};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// User settings, persisted as JSON in the app config directory.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub route: RouteConfig,
+    pub proxy_port: u16,
+    /// Desktop: point the OS proxy at Ondu while connected.
+    pub system_proxy: bool,
+    /// Two-letter exit country code, or `None` for any (fastest).
+    pub exit_country: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            route: RouteConfig::default(),
+            proxy_port: DEFAULT_PROXY_PORT,
+            system_proxy: true,
+            exit_country: None,
+        }
+    }
+}
+
+impl Settings {
+    pub fn load(path: &Path) -> Self {
+        std::fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(path, serde_json::to_vec_pretty(self)?)
+    }
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 320x180dp Google TV launcher banner. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:startColor="#9A5CB8" android:endColor="#4B2560" android:angle="315" />
+        </shape>
+    </item>
+    <item android:drawable="@mipmap/ic_launcher_foreground" android:gravity="center"
+        android:width="140dp" android:height="140dp" />
+</layer-list>

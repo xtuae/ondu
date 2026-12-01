@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/freevpn-core",
+    "crates/freevpn-cli",
+    "apps/freevpn/src-tauri",
+    "plugins/tauri-plugin-vpn",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/xtuae/ondu"
+rust-version = "1.89"
+
+[workspace.dependencies]
+freevpn-core = { path = "crates/freevpn-core" }
+tauri-plugin-vpn = { path = "plugins/tauri-plugin-vpn" }
+arti-client = { version = "0.48", default-features = false, features = ["tokio", "rustls", "compression", "onion-service-client", "static-sqlite", "bridge-client", "pt-client", "geoip"] }
+tor-rtcompat = { version = "0.48", default-features = false, features = ["tokio", "rustls"] }
+tun2proxy = { version = "0.8", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"] }
+tokio-util = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+log = "0.4"
+tauri = { version = "2" }
+tauri-build = { version = "2" }
+tauri-plugin = { version = "2", features = ["build"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+opt-level = "s"
