@@ -21,7 +21,9 @@ export interface Settings {
   autoUpdate: boolean;
   /** Android: package names of apps that skip Tor so calls work. */
   callApps: string[];
-  /** Android: call relay "IP:port" that carries voice/video calls (UDP) through Tor. */
+  /** Android: carry voice/video calls (UDP) through Tor to a call relay. On by default. */
+  calls: boolean;
+  /** Android: custom call relay "IP:port"; null uses Ondu's built-in relay. */
   callRelay: string | null;
 }
 
@@ -70,6 +72,7 @@ export interface Snapshot {
   systemProxyActive: boolean;
   version: string;
   update: UpdateInfo | null;
+  defaultCallRelay: string;
 }
 
 export const api = {

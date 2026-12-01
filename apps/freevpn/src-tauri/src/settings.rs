@@ -25,7 +25,9 @@ pub struct Settings {
     /// Android: apps (package names) that skip Tor entirely. Not shown in the UI yet: where
     /// calls are blocked (e.g. the UAE) skipping Tor makes them fail; use `call_relay`.
     pub call_apps: Vec<String>,
-    /// Android: call relay ("IP:port") that carries UDP (voice and video calls) through Tor.
+    /// Android: send voice and video calls (UDP) through Tor to a call relay. On by default.
+    pub calls: bool,
+    /// Android: a custom call relay ("IP:port"). `None` uses Ondu's built-in relay.
     pub call_relay: Option<String>,
 }
 
@@ -42,6 +44,7 @@ impl Default for Settings {
             show_in_dock: true,
             auto_update: true,
             call_apps: Vec::new(),
+            calls: true,
             call_relay: None,
         }
     }

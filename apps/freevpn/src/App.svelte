@@ -25,6 +25,8 @@
   let relayText = $state("");
   let relayStatus = $state<{ ok: boolean; text: string } | null>(null);
   let relayTesting = $state(false);
+  let defaultRelay = $state("");
+  const activeRelay = $derived(relayText.trim() || defaultRelay);
 
   const isDesktop = $derived(!fullTunnel);
   const connected = $derived(status.state === "connected");
@@ -70,6 +72,7 @@
       update = snap.update;
       bridgeText = snap.settings.route.bridgeLines.join("\n");
       relayText = snap.settings.callRelay ?? "";
+      defaultRelay = snap.defaultCallRelay;
       unlisten = await api.onStatus((s) => (status = s));
       // Menu bar → app.
       await api.on("open-settings", () => (showSettings = true));
@@ -163,14 +166,14 @@
     settings.callRelay = v === "" ? null : v;
     relayStatus = null;
     await persist();
-    if (v && connected) relayStatus = { ok: true, text: "Saved. Reconnect to start using it." };
+    if (connected) relayStatus = { ok: true, text: "Saved. Reconnect to start using it." };
   }
 
   async function testRelay() {
     relayTesting = true;
     relayStatus = null;
     try {
-      const ms = await api.testRelay(relayText);
+      const ms = await api.testRelay(activeRelay);
       relayStatus = { ok: true, text: `Reachable through Tor (${ms} ms)` };
     } catch (e) {
       relayStatus = { ok: false, text: String(e) };
@@ -211,7 +214,7 @@
     }
   }
 
-  async function setFlag(key: "notifications" | "launchAtLogin" | "connectOnLaunch" | "showInDock" | "autoUpdate" | "systemProxy", value: boolean) {
+  async function setFlag(key: "notifications" | "launchAtLogin" | "connectOnLaunch" | "showInDock" | "autoUpdate" | "systemProxy" | "calls", value: boolean) {
     if (!settings) return;
     const before = settings[key];
     settings[key] = value;
@@ -401,17 +404,21 @@
       {#if !isDesktop}
         <div class="group">
           <h3>Calls</h3>
-          <p class="group-text">Voice and video calls need UDP, which Tor can't carry. A call relay carries them through Tor, so WhatsApp, Telegram and other calls work, even on networks that block calls.</p>
-          <label>
-            <span>Call relay <small>The relay's address as IP:port. Leave empty to turn calls off.</small></span>
-            <input id="call-relay" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="203.0.113.7:443" bind:value={relayText} onchange={saveRelay} />
-          </label>
-          <div class="row-plain">
-            <span class:relay-ok={relayStatus?.ok} class:relay-bad={relayStatus && !relayStatus.ok}>
-              {relayTesting ? "Testing through Tor…" : relayStatus?.text ?? "Calls go: phone → Tor → relay → call. Expect a short delay."}
-            </span>
-            <button class="link" onclick={testRelay} disabled={relayTesting || relayText.trim() === ""}>Test</button>
-          </div>
+          <label class="row"><span>Make calls through Ondu<small>WhatsApp, Telegram and other voice and video calls</small></span>
+            <input type="checkbox" checked={settings.calls} onchange={(e) => setFlag("calls", e.currentTarget.checked)} /></label>
+          <p class="group-text">Calls need UDP, which Tor can't carry, so Ondu sends them through Tor to a call relay. Your network only sees Tor, so calls work even where they're blocked. The relay never sees who's calling. Expect a short delay.</p>
+          {#if settings.calls}
+            <div class="row-plain">
+              <span class:relay-ok={relayStatus?.ok} class:relay-bad={relayStatus && !relayStatus.ok}>
+                {relayTesting ? "Testing through Tor…" : relayStatus?.text ?? (relayText.trim() ? "Using your relay" : "Using Ondu's relay")}
+              </span>
+              <button class="link" onclick={testRelay} disabled={relayTesting}>Test</button>
+            </div>
+            <label>
+              <span>Your own relay <small>Optional, as IP:port. Leave empty to use Ondu's.</small></span>
+              <input id="call-relay" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder={defaultRelay} bind:value={relayText} onchange={saveRelay} />
+            </label>
+          {/if}
         </div>
       {/if}
 

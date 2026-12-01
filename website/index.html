@@ -42,8 +42,8 @@
         <h1>A VPN with no company behind it.</h1>
         <p class="lede">
           Ondu sends your Mac's or Android phone's traffic through Tor's volunteer relays.
-          There's no account to make, nothing to pay, and no Ondu server
-          that could keep logs, because there is no Ondu server.
+          There's no account to make and nothing to pay, and your browsing
+          never passes through an Ondu server, so there's nothing to log.
         </p>
         <div class="cta">
           <a class="btn-dl" href="https://github.com/xtuae/ondu/releases/download/macos-v0.2.5/Ondu_0.2.5_aarch64.dmg" data-dl>
@@ -217,7 +217,7 @@
       <div class="free-grid">
         <div>
           <h3>No servers to rent</h3>
-          <p>A paid VPN rents servers and bandwidth, and you cover that cost. Ondu has no servers. Your traffic travels through the Tor network: thousands of relays run by volunteers, universities and non-profits who donate their bandwidth.</p>
+          <p>A paid VPN rents servers and bandwidth, and you cover that cost. Ondu doesn't: your traffic travels through the Tor network, thousands of relays run by volunteers, universities and non-profits who donate their bandwidth. The one exception is a small call relay for Android calls, which costs a few dollars a month.</p>
         </div>
         <div>
           <h3>Nothing to sell</h3>
@@ -288,7 +288,7 @@
           <ul class="crosses">
             <li>Streaming in high definition: Tor is slower than paid VPNs</li>
             <li>Torrenting: it's slow, and it strains a network that volunteers run</li>
-            <li>Gaming, and voice calls without a call relay: Tor only carries TCP, not UDP</li>
+            <li>Gaming, and calls on a Mac: Tor only carries TCP, not UDP (Android calls go through Ondu's call relay)</li>
             <li>Sites that block Tor, such as some banks and shops</li>
             <li>The few apps that ignore macOS proxy settings: their traffic goes out directly</li>
           </ul>
@@ -330,8 +330,8 @@
       </ol>
       <div class="calls-note">
         <h3>Voice and video calls</h3>
-        <p>Calls use UDP, which Tor can't carry. Ondu can send call traffic through Tor to a <b>call relay</b>, which passes it on as normal UDP. Your network only sees Tor, so WhatsApp, Telegram and other calls can work even where calls are blocked. Expect a short delay.</p>
-        <p class="fine">You need a relay: one command sets one up on any small Linux server outside the blocking country (<a href="https://github.com/xtuae/ondu/tree/main/scripts/call-relay">how to</a>). Then enter its address in <i>Settings → Calls</i>. New in 0.2.6, not yet tested on many phones.</p>
+        <p>Calls use UDP, which Tor can't carry, so Ondu sends call traffic through Tor to <b>Ondu's call relay</b>, which passes it on as normal UDP. It's on by default: WhatsApp, Telegram and other calls just work, even where calls are blocked, because your network only sees Tor. Expect a short delay.</p>
+        <p class="fine">The relay can see which call servers are reached, never who's calling: traffic reaches it through Tor. Call contents stay encrypted by the call app. Prefer your own? One command sets one up (<a href="https://github.com/xtuae/ondu/tree/main/scripts/call-relay">how to</a>); enter it in <i>Settings → Calls</i>. New and not yet tested on many phones.</p>
       </div>
       <div class="checksum">
         <p class="mono">SHA-256 of Ondu_0.2.6_android.apk</p>
@@ -378,8 +378,8 @@
         </details>
         <details>
           <summary>Do WhatsApp and other calls work?</summary>
-          <p><b>On Android, with a call relay, yes.</b> Tor itself can't carry calls (they use UDP). With a call relay set in <i>Settings → Calls</i>, Ondu sends call traffic through Tor to the relay, which passes it on, so calls work even on networks that block them. Voice works with a short delay; video is rougher.</p>
-          <p><b>Without a relay,</b> messages, photos and voice notes still work, but live calls usually won't connect. On a Mac, call apps don't use the proxy, so their calls go out directly and aren't hidden.</p>
+          <p><b>On Android, yes.</b> Tor itself can't carry calls (they use UDP), so Ondu sends call traffic through Tor to its call relay, which passes it on. That's on by default, so calls work even on networks that block them. Voice works with a short delay; video is rougher. You can turn it off, or use your own relay, in <i>Settings → Calls</i>.</p>
+          <p><b>On a Mac,</b> call apps don't use the proxy, so their calls go out directly and aren't hidden.</p>
         </details>
         <details>
           <summary>Why is it slower than my normal connection?</summary>
@@ -387,7 +387,7 @@
         </details>
         <details>
           <summary>Does Ondu keep logs or see my traffic?</summary>
-          <p>There's no Ondu server, so there's nowhere for logs to go. The app runs on your Mac and talks straight to the Tor network. Ondu does connect to GitHub to check for updates, and to the Tor Project when you check live availability, which happens through Tor.</p>
+          <p>Your browsing never passes through an Ondu server, so there's nowhere for logs to go: the app talks straight to the Tor network. On Android, call traffic goes through Ondu's call relay via Tor, so the relay never learns who's calling. Ondu does connect to GitHub to check for updates, and to the Tor Project when you check live availability, which happens through Tor.</p>
         </details>
         <details>
           <summary>How do updates work?</summary>

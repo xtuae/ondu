@@ -34,6 +34,8 @@ struct Snapshot {
     version: String,
     /// Desktop: an update the background check found, if any.
     update: Option<UpdateInfo>,
+    /// Ondu's built-in call relay, shown in Settings → Calls.
+    default_call_relay: &'static str,
 }
 
 #[cfg(desktop)]
@@ -99,6 +101,7 @@ fn snapshot(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
     Snapshot {
         version: app.package_info().version.to_string(),
         update,
+        default_call_relay: DEFAULT_CALL_RELAY,
         status: state.engine.status(),
         stats: state.engine.stats(),
         settings: state.settings.lock().unwrap().clone(),
@@ -155,6 +158,24 @@ async fn my_ip(state: State<'_, AppState>) -> Result<freevpn_core::ip::IpInfo, S
         _ => None,
     };
     freevpn_core::ip::lookup(via).await.map_err(|e| e.to_string())
+}
+
+/// Ondu's own call relay (AWS Lightsail, Mumbai). Used unless the user sets their own.
+/// It can see which call servers are reached, never who is calling (traffic arrives via Tor).
+pub(crate) const DEFAULT_CALL_RELAY: &str = "13.127.124.247:443";
+
+/// The call relay to use, if calls are on: the user's own valid relay, else the built-in one.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn call_relay_addr(s: &Settings) -> Option<SocketAddr> {
+    if !s.calls {
+        return None;
+    }
+    s.call_relay
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .and_then(|r| r.parse().ok())
+        .or_else(|| DEFAULT_CALL_RELAY.parse().ok())
 }
 
 /// Check that a call relay ("IP:port") answers through Tor. Needs Ondu to be connected.
@@ -288,8 +309,7 @@ async fn after_connect(app: &AppHandle, state: &AppState, _settings: &Settings) 
             bypass_apps: _settings.call_apps.clone(),
         })
         .map_err(|e| e.to_string())?;
-    // An invalid relay address is ignored here; the Settings screen validates it.
-    let relay = _settings.call_relay.as_deref().and_then(|r| r.trim().parse::<SocketAddr>().ok());
+    let relay = call_relay_addr(_settings);
     state
         .engine
         .attach_tun_fd(resp.fd, TUN_MTU, relay)
