@@ -41,7 +41,7 @@
         <p class="kicker mono">Free · Open source · Runs on Tor</p>
         <h1>A VPN with no company behind it.</h1>
         <p class="lede">
-          Ondu sends your Mac's traffic through Tor's volunteer relays.
+          Ondu sends your Mac's or Android phone's traffic through Tor's volunteer relays.
           There's no account to make, nothing to pay, and no Ondu server
           that could keep logs, because there is no Ondu server.
         </p>
@@ -53,8 +53,12 @@
           <p class="dl-meta mono">
             v0.2.1 · Apple silicon · macOS 11+ · <span data-size>15 MB</span>
           </p>
+          <a class="btn-line btn-android" href="https://github.com/xtuae/ondu/releases/download/android-v0.2.1/Ondu_0.2.1_android.apk">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 9.48 19.44 6.3a.38.38 0 0 0-.66-.38l-1.86 3.22a11.5 11.5 0 0 0-9.84 0L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52ZM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/></svg>
+            Android APK <span class="mono">beta · 32 MB</span>
+          </a>
         </div>
-        <p class="other mono">Windows, Linux and Android are being tested. <a href="#platforms">Status →</a></p>
+        <p class="other mono">Android TV, Windows and Linux are being tested. <a href="#platforms">Status →</a></p>
       </div>
 
       <figure class="hero-shot">
@@ -285,7 +289,7 @@
             <li>Torrenting: it's slow, and it strains a network that volunteers run</li>
             <li>Gaming and voice calls: Tor only carries TCP, not UDP</li>
             <li>Sites that block Tor, such as some banks and shops</li>
-            <li>Apps that ignore the macOS proxy setting: their traffic goes out directly</li>
+            <li>The few apps that ignore macOS proxy settings: their traffic goes out directly</li>
           </ul>
         </div>
       </div>
@@ -308,6 +312,25 @@
         <p class="mono">SHA-256 of Ondu_0.2.1_aarch64.dmg</p>
         <code data-sha>pending</code>
         <p class="fine">To check your download, run <span class="mono">shasum -a 256 ~/Downloads/Ondu_0.2.1_aarch64.dmg</span> in Terminal and compare.</p>
+      </div>
+    </section>
+
+    <section id="android" class="install android-install">
+      <div class="section-head">
+        <p class="kicker mono">Install on Android</p>
+        <h2>On a phone, Ondu covers every app.</h2>
+        <p>On Android, Ondu runs as a real VPN: every app's traffic goes through Tor, not just browsers. It isn't on the Play Store yet, so you install the APK directly.</p>
+      </div>
+      <ol class="install-steps">
+        <li><b>Download the APK</b> on your phone from the button at the top of this page.</li>
+        <li><b>Open it.</b> Android asks to allow installs from your browser or file manager. Allow it for this install.</li>
+        <li><b>If Play Protect warns,</b> tap <i>More details → Install anyway</i>. It warns about any app that isn't from the Play Store.</li>
+        <li><b>Tap the power button.</b> Android asks to set up a VPN connection. Tap <i>OK</i>, and a key icon shows while you're protected.</li>
+      </ol>
+      <div class="checksum">
+        <p class="mono">SHA-256 of Ondu_0.2.1_android.apk</p>
+        <code>8538a99dca4a3c806083905960ffa3f13c3481023cd8a762f94ee6cf45ca1f7b</code>
+        <p class="fine">Beta: tested on the build machine, not yet on many phones. For Android 7.0 or later.</p>
       </div>
     </section>
 
@@ -339,8 +362,8 @@
         </details>
         <details>
           <summary>What's a "system proxy", and does it cover every app?</summary>
-          <p>A proxy is a middle stop for internet traffic. When Ondu is connected, it points your Mac's proxy at itself (<span class="mono">127.0.0.1:9150</span>), so Safari, Chrome, Firefox and most apps send their traffic through Tor.</p>
-          <p>Some apps ignore the proxy setting, like some games, video-call apps and command-line tools. Their traffic goes out normally, not through Tor. If an app lets you set a SOCKS5 proxy, point it at <span class="mono">127.0.0.1:9150</span>.</p>
+          <p>A proxy is a middle stop for internet traffic. When Ondu is connected, it points your Mac's proxy setting at itself (<span class="mono">127.0.0.1:9150</span>). Safari, Chrome, apps built on Apple's web and networking frameworks, and most other apps then send their traffic through Tor. We checked this with x.com and Instagram loading in a native Mac app.</p>
+          <p>A few apps ignore the proxy settings, like some games, video-call apps, Firefox (it has its own proxy setting) and command-line tools. Their traffic goes out normally, not through Tor. If an app lets you set a proxy, use SOCKS5 or HTTP at <span class="mono">127.0.0.1:9150</span>.</p>
         </details>
         <details>
           <summary>Which route should I pick?</summary>
@@ -381,7 +404,8 @@
         <li><b>macOS (Intel)</b><span class="mono wait">In testing</span></li>
         <li><b>Windows</b><span class="mono wait">In testing</span></li>
         <li><b>Linux</b><span class="mono wait">In testing</span></li>
-        <li><b>Android &amp; Google TV</b><span class="mono wait">In testing</span></li>
+        <li><b>Android phones &amp; tablets</b><span class="mono ok">Beta · <a href="https://github.com/xtuae/ondu/releases/tag/android-v0.2.1">APK</a></span></li>
+        <li><b>Android TV &amp; Google TV</b><span class="mono wait">In testing</span></li>
       </ul>
     </section>
   </main>
