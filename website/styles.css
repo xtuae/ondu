@@ -328,3 +328,10 @@ kbd { font: inherit; color: var(--ink-2); }
 .foot-gh a { display: inline-flex; align-items: center; gap: 6px; }
 .foot-gh svg { width: 15px; height: 15px; fill: currentColor; }
 @media (max-width: 900px) { .top nav a.nav-gh { display: inline-flex; } }
+
+/* Calls note in the Android section */
+.calls-note { margin-top: 30px; padding: 20px 22px; border-left: 3px solid var(--plum); background: var(--paper-2); border-radius: 0 14px 14px 0; }
+.calls-note h3 { margin: 0 0 6px; }
+.calls-note p { margin: 0 0 8px; color: var(--ink-2); max-width: 70ch; }
+.calls-note p:last-child { margin-bottom: 0; }
+.calls-note b, .calls-note i { color: var(--ink); font-style: normal; }
