@@ -53,7 +53,7 @@
           <p class="dl-meta mono">
             v0.2.5 · Apple silicon · macOS 11+ · <span data-size>15 MB</span>
           </p>
-          <a class="btn-line btn-android" href="https://github.com/xtuae/ondu/releases/download/android-v0.2.3/Ondu_0.2.3_android.apk">
+          <a class="btn-line btn-android" href="https://github.com/xtuae/ondu/releases/download/android-v0.2.6/Ondu_0.2.6_android.apk">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 9.48 19.44 6.3a.38.38 0 0 0-.66-.38l-1.86 3.22a11.5 11.5 0 0 0-9.84 0L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52ZM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/></svg>
             Android APK <span class="mono">beta · 32 MB</span>
           </a>
@@ -288,7 +288,7 @@
           <ul class="crosses">
             <li>Streaming in high definition: Tor is slower than paid VPNs</li>
             <li>Torrenting: it's slow, and it strains a network that volunteers run</li>
-            <li>Gaming and voice calls: Tor only carries TCP, not UDP</li>
+            <li>Gaming, and voice calls without a call relay: Tor only carries TCP, not UDP</li>
             <li>Sites that block Tor, such as some banks and shops</li>
             <li>The few apps that ignore macOS proxy settings: their traffic goes out directly</li>
           </ul>
@@ -328,9 +328,14 @@
         <li><b>If Play Protect warns,</b> tap <i>More details → Install anyway</i>. It warns about any app that isn't from the Play Store.</li>
         <li><b>Tap the power button.</b> Android asks to set up a VPN connection. Tap <i>OK</i>, and a key icon shows while you're protected.</li>
       </ol>
+      <div class="calls-note">
+        <h3>Voice and video calls</h3>
+        <p>Calls use UDP, which Tor can't carry. Ondu can send call traffic through Tor to a <b>call relay</b>, which passes it on as normal UDP. Your network only sees Tor, so WhatsApp, Telegram and other calls can work even where calls are blocked. Expect a short delay.</p>
+        <p class="fine">You need a relay: one command sets one up on any small Linux server outside the blocking country (<a href="https://github.com/xtuae/ondu/tree/main/scripts/call-relay">how to</a>). Then enter its address in <i>Settings → Calls</i>. New in 0.2.6, not yet tested on many phones.</p>
+      </div>
       <div class="checksum">
-        <p class="mono">SHA-256 of Ondu_0.2.3_android.apk</p>
-        <code>906724be8aa314b028361f6068d840171d78d84501987a6e6a08c4d30b83a2bc</code>
+        <p class="mono">SHA-256 of Ondu_0.2.6_android.apk</p>
+        <code>0eec156952057d3209ae3bdd3a3cefabac34c03f7a9593d829c23620a2dc2368</code>
         <p class="fine">Beta: tested on the build machine, not yet on many phones. For Android 7.0 or later.</p>
       </div>
     </section>
@@ -372,6 +377,11 @@
           <p>Choosing an exit country doesn't help you get <i>into</i> Tor. If you're inside Russia or the UAE, the route is what matters.</p>
         </details>
         <details>
+          <summary>Do WhatsApp and other calls work?</summary>
+          <p><b>On Android, with a call relay, yes.</b> Tor itself can't carry calls (they use UDP). With a call relay set in <i>Settings → Calls</i>, Ondu sends call traffic through Tor to the relay, which passes it on, so calls work even on networks that block them. Voice works with a short delay; video is rougher.</p>
+          <p><b>Without a relay,</b> messages, photos and voice notes still work, but live calls usually won't connect. On a Mac, call apps don't use the proxy, so their calls go out directly and aren't hidden.</p>
+        </details>
+        <details>
           <summary>Why is it slower than my normal connection?</summary>
           <p>Each request travels through three relays in different places, often different countries, and those relays are shared by millions of people. Browsing and reading are fine. Large downloads and HD video are noticeably slower. <b>New identity</b> picks fresh relays if one path feels slow.</p>
         </details>
@@ -405,7 +415,7 @@
         <li><b>macOS (Intel)</b><span class="mono wait">In testing</span></li>
         <li><b>Windows</b><span class="mono wait">In testing</span></li>
         <li><b>Linux</b><span class="mono wait">In testing</span></li>
-        <li><b>Android phones &amp; tablets</b><span class="mono ok">Beta · <a href="https://github.com/xtuae/ondu/releases/tag/android-v0.2.3">APK</a></span></li>
+        <li><b>Android phones &amp; tablets</b><span class="mono ok">Beta · <a href="https://github.com/xtuae/ondu/releases/tag/android-v0.2.6">APK</a></span></li>
         <li><b>Android TV &amp; Google TV</b><span class="mono wait">In testing</span></li>
       </ul>
     </section>
